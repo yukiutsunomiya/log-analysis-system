@@ -1,0 +1,65 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>ログ詳細</title>
+
+    <style>
+        .INFO {
+            color: blue;
+        }
+
+        .WARNING {
+            color: orange;
+        }
+
+        .ERROR {
+            color: red;
+        }
+    </style>
+</head>
+<body>
+    <h1>ログ詳細</h1>
+
+    <table border="1">
+        <tr>
+            <th>ID</th>
+            <td>{{ log.id }}</td>
+        </tr>
+
+        <tr>
+            <th>ログレベル</th>
+            <td class="{{ log.level }}">
+                {{ log.level }}
+            </td>
+        </tr>
+
+        <tr>
+            <th>メッセージ</th>
+            <td>{{ log.message }}</td>
+        </tr>
+
+        <tr>
+            <th>登録日時</th>
+            <td>{{ log.created_at }}</td>
+        </tr>
+    </table>
+
+    <br>
+
+    <a href="{% url 'log_list' %}">
+        ログ一覧に戻る
+    </a>
+    <br><br>
+
+    <a href="{% url 'log_edit' log.pk %}">
+        このログを編集
+    </a>
+    <br><br>
+    <a href="{% url 'log_delete' log.pk %}">
+        このログを削除
+    </a>
+</body>
+</html>
+

@@ -1,0 +1,184 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>ログ分析システム</title>
+
+    <style>
+        .INFO {
+            color: blue;
+        }
+
+        .WARNING {
+            color: orange;
+        }
+
+        .ERROR {
+            color: red;
+        }
+    </style>
+</head>
+<body>
+    <h1>ログ分析システム</h1>
+
+    <h2>ログ一覧</h2>
+
+    <h2>ログ集計</h2>
+
+    <p>総ログ件数：{{ total_count }} 件</p>
+    <p>INFO：{{ info_count }} 件</p>
+    <p>WARNING：{{ warning_count }} 件</p>
+    <p>ERROR：{{ error_count }} 件</p>
+
+    <h2>ログ検索</h2>
+
+    <form method="get">
+        <label for="level">ログレベル：</label>
+
+        <select name="level" id="level">
+            <option value="">すべて</option>
+
+            <option value="INFO"
+                {% if selected_level == "INFO" %}selected{% endif %}>
+                INFO
+            </option>
+
+            <option value="WARNING"
+                {% if selected_level == "WARNING" %}selected{% endif %}>
+                WARNING
+            </option>
+
+            <option value="ERROR"
+                {% if selected_level == "ERROR" %}selected{% endif %}>
+                ERROR
+            </option>
+        </select>
+
+        <br><br>
+
+        <label for="q">キーワード：</label>
+
+        <input
+            type="text"
+            name="q"
+            id="q"
+            value="{{ keyword }}"
+        >
+
+        <br><br>
+
+        <label for="start_date">開始日：</label>
+
+        <input
+            type="date"
+            name="start_date"
+            id="start_date"
+            value="{{ start_date }}"
+        >
+
+        <br><br>
+
+        <label for="end_date">終了日：</label>
+
+        <input
+            type="date"
+            name="end_date"
+            id="end_date"
+            value="{{ end_date }}"
+        >
+
+        <br><br>
+
+        <button type="submit">検索</button>
+    </form>
+
+    <br>
+
+    <a href="{% url 'log_upload' %}">
+        ログファイルをアップロード
+    </a>
+
+    <br><br>
+
+    <table border="1">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>ログレベル</th>
+                <th>メッセージ</th>
+                <th>登録日時</th>
+                <th>詳細</th>
+            </tr>
+        </thead>
+
+        <tbody>
+            {% for log in logs %}
+            <tr>
+                <td>{{ log.id }}</td>
+
+                <td class="{{ log.level }}">
+                    {{ log.level }}
+                </td>
+
+                <td>{{ log.message }}</td>
+
+                <td>{{ log.created_at }}</td>
+
+                <td>
+                    <a href="{% url 'log_detail' log.pk %}">
+                        詳細
+                    </a>
+                </td>
+            </tr>
+
+            {% empty %}
+            <tr>
+                <td colspan="5">
+                    該当するログはありません。
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <br>
+
+    <p>
+        {{ page_obj.start_index }}～
+        {{ page_obj.end_index }} 件目を表示
+    </p>
+
+    <div>
+        {% if page_obj.has_previous %}
+
+            <a href="?page=1{% if selected_level %}&level={{ selected_level }}{% endif %}{% if keyword %}&q={{ keyword }}{% endif %}{% if start_date %}&start_date={{ start_date }}{% endif %}{% if end_date %}&end_date={{ end_date }}{% endif %}">
+                最初
+            </a>
+
+            <a href="?page={{ page_obj.previous_page_number }}{% if selected_level %}&level={{ selected_level }}{% endif %}{% if keyword %}&q={{ keyword }}{% endif %}{% if start_date %}&start_date={{ start_date }}{% endif %}{% if end_date %}&end_date={{ end_date }}{% endif %}">
+                前へ
+            </a>
+
+        {% endif %}
+
+        <span>
+            {{ page_obj.number }} /
+            {{ page_obj.paginator.num_pages }} ページ
+        </span>
+
+        {% if page_obj.has_next %}
+
+            <a href="?page={{ page_obj.next_page_number }}{% if selected_level %}&level={{ selected_level }}{% endif %}{% if keyword %}&q={{ keyword }}{% endif %}{% if start_date %}&start_date={{ start_date }}{% endif %}{% if end_date %}&end_date={{ end_date }}{% endif %}">
+                次へ
+            </a>
+
+            <a href="?page={{ page_obj.paginator.num_pages }}{% if selected_level %}&level={{ selected_level }}{% endif %}{% if keyword %}&q={{ keyword }}{% endif %}{% if start_date %}&start_date={{ start_date }}{% endif %}{% if end_date %}&end_date={{ end_date }}{% endif %}">
+                最後
+            </a>
+
+        {% endif %}
+    </div>
+
+</body>
+</html>

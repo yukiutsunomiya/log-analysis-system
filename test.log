@@ -1,0 +1,5 @@
+2026-12-04 09:00:00 INFO Application started
+2026-12-04 09:01:15 WARNING Disk usage is high
+2026-12-04 09:02:30 ERROR Database connection failed
+2026-12-04 09:03:45 INFO Application restarted
+2026-12-04 09:04:00 ERROR Authentication failed

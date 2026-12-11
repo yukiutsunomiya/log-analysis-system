@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>ログ解析結果</title>
+</head>
+<body>
+    <h1>ログ解析結果</h1>
+
+    <h2>集計結果</h2>
+
+    <p>総ログ件数：{{ total_count }} 件</p>
+    <p>INFO：{{ info_count }} 件</p>
+    <p>WARNING：{{ warning_count }} 件</p>
+    <p>ERROR：{{ error_count }} 件</p>
+
+    <h2>ログファイルの内容</h2>
+
+    <pre>{{ content }}</pre>
+
+    <a href="{% url 'log_upload' %}">別のファイルをアップロード</a>
+    <br>
+    <a href="{% url 'log_list' %}">ログ一覧に戻る</a>
+</body>
+</html>

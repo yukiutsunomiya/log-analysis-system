@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>ログ分析システム</title>
+</head>
+<body>
+    <h1>ログ分析システム</h1>
+
+    <h2>ログ一覧</h2>
+
+    <table border="1">
+        <thead>
+            <tr>
+                <th>ログレベル</th>
+                <th>メッセージ</th>
+            </tr>
+        </thead>
+
+        <tbody>
+            {% for log in logs %}
+            <tr>
+                <td>{{ log.level }}</td>
+                <td>{{ log.message }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+</body>
+</html>
+

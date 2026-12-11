@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>ログアップロード</title>
+</head>
+<body>
+    <h1>ログファイルアップロード</h1>
+
+    <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+
+        {{ form.as_p }}
+
+        <button type="submit">アップロード</button>
+    </form>
+
+    <a href="{% url 'log_list' %}">ログ一覧に戻る</a>
+</body>
+</html>

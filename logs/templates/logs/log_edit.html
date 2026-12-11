@@ -1,0 +1,26 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>ログ編集</title>
+</head>
+<body>
+    <h1>ログ編集</h1>
+
+    <form method="post">
+        {% csrf_token %}
+
+        {{ form.as_p }}
+
+        <button type="submit">更新する</button>
+    </form>
+
+    <br>
+
+    <a href="{% url 'log_detail' log.pk %}">
+        詳細画面に戻る
+    </a>
+</body>
+</html>
+
