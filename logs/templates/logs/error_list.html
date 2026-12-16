@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>ERRORログ一覧</title>
+</head>
+<body>
+
+    <h1>ERRORログ一覧</h1>
+
+    <!-- 通常のログ一覧へ戻る -->
+    <p>
+        <a href="{% url 'log_list' %}">
+            ログ一覧へ戻る
+        </a>
+    </p>
+
+    <!-- ERRORログ件数 -->
+    <h2>ERRORログ集計</h2>
+
+    <p>
+        ERRORログ件数：{{ total_count }}件
+    </p>
+
+    <!-- キーワード検索 -->
+    <h2>キーワード検索</h2>
+
+    <form method="get">
+        <input
+            type="text"
+            name="q"
+            value="{{ keyword }}"
+            placeholder="ERRORメッセージを検索"
+        >
+
+        <button type="submit">検索</button>
+
+        <a href="{% url 'log_error_list' %}">
+            検索解除
+        </a>
+    </form>
+
+    <!-- ERRORログ一覧 -->
+    <h2>ERRORログ一覧</h2>
+
+    <table border="1">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>発生日時</th>
+                <th>レベル</th>
+                <th>メッセージ</th>
+                <th>詳細</th>
+            </tr>
+        </thead>
+
+        <tbody>
+            {% for log in logs %}
+                <tr>
+                    <td>{{ log.id }}</td>
+                    <td>{{ log.created_at }}</td>
+                    <td>{{ log.level }}</td>
+                    <td>{{ log.message }}</td>
+                    <td>
+                        <a href="{% url 'log_detail' log.pk %}">
+                            詳細
+                        </a>
+                    </td>
+                </tr>
+            {% empty %}
+                <tr>
+                    <td colspan="5">
+                        ERRORログはありません。
+                    </td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <!-- ページネーション -->
+    <div>
+        {% if page_obj.has_previous %}
+            <a href="?q={{ keyword|urlencode }}&page=1">
+                最初
+            </a>
+
+            <a href="?q={{ keyword|urlencode }}&page={{ page_obj.previous_page_number }}">
+                前へ
+            </a>
+        {% endif %}
+
+        <span>
+            {{ page_obj.number }} /
+            {{ page_obj.paginator.num_pages }} ページ
+        </span>
+
+        {% if page_obj.has_next %}
+            <a href="?q={{ keyword|urlencode }}&page={{ page_obj.next_page_number }}">
+                次へ
+            </a>
+
+            <a href="?q={{ keyword|urlencode }}&page={{ page_obj.paginator.num_pages }}">
+                最後
+            </a>
+        {% endif %}
+    </div>
+
+</body>
+</html>

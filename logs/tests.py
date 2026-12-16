@@ -407,6 +407,272 @@ class LogViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(response.context["uploads"]), 5)
         self.assertEqual(response.context["page_obj"].number, 2)
+    
+    def test_log_upload_list_search_by_filename(self):
+        LogUpload.objects.create(
+            file_hash="a" * 64,
+            file_name="app.log"
+        )
+
+        LogUpload.objects.create(
+            file_hash="b" * 64,
+            file_name="error.log"
+        )
+
+        response = self.client.get(
+            reverse("log_upload_list"),
+            {"q": "error"}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "error.log")
+        self.assertNotContains(response, "app.log")
+
+    def test_log_upload_list_search_no_results(self):
+        LogUpload.objects.create(
+            file_hash="a" * 64,
+            file_name="app.log"
+        )
+
+        response = self.client.get(
+            reverse("log_upload_list"),
+            {"q": "error"}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response,
+            "アップロード履歴はありません。"
+        )
+
+    def test_log_upload_list_search_preserves_keyword(self):
+        response = self.client.get(
+            reverse("log_upload_list"),
+            {"q": "error"}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.context["keyword"],
+            "error"
+        )
+        self.assertContains(
+            response,
+            'value="error"'
+        )
+    def test_log_upload_detail(self):
+        upload = LogUpload.objects.create(
+            file_hash="a" * 64,
+            file_name="test.log"
+        )
+
+        Log.objects.create(
+            level="INFO",
+            message="Application started",
+            upload=upload
+        )
+
+        response = self.client.get(
+            reverse("log_upload_detail", kwargs={"pk": upload.pk})
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "logs/upload_detail.html")
+        self.assertContains(response, "test.log")
+        self.assertContains(response, "Application started")
+
+    def test_log_upload_detail_counts(self):
+        upload = LogUpload.objects.create(
+            file_hash="b" * 64,
+            file_name="count_test.log"
+        )
+
+        Log.objects.create(
+            level="INFO",
+            message="Info log",
+            upload=upload
+        )
+
+        Log.objects.create(
+            level="INFO",
+            message="Another info log",
+            upload=upload
+        )
+
+        Log.objects.create(
+            level="WARNING",
+            message="Warning log",
+            upload=upload
+        )
+
+        Log.objects.create(
+            level="ERROR",
+            message="Error log",
+            upload=upload
+        )
+
+        response = self.client.get(
+            reverse("log_upload_detail", kwargs={"pk": upload.pk})
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["total_count"], 4)
+        self.assertEqual(response.context["info_count"], 2)
+        self.assertEqual(response.context["warning_count"], 1)
+        self.assertEqual(response.context["error_count"], 1)
+
+    def test_log_upload_detail_pagination(self):
+        upload = LogUpload.objects.create(
+            file_hash="c" * 64,
+            file_name="pagination_test.log"
+        )
+
+        for i in range(25):
+            Log.objects.create(
+                level="INFO",
+                message=f"Test log {i}",
+                upload=upload
+            )
+
+        response = self.client.get(
+            reverse("log_upload_detail", kwargs={"pk": upload.pk})
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.context["logs"]), 20)
+        self.assertEqual(
+            response.context["page_obj"].paginator.num_pages,
+            2
+        )
+
+    def test_log_upload_detail_pagination_second_page(self):
+        upload = LogUpload.objects.create(
+            file_hash="d" * 64,
+            file_name="pagination_test.log"
+        )
+
+        for i in range(25):
+            Log.objects.create(
+                level="INFO",
+                message=f"Test log {i}",
+                upload=upload
+            )
+
+        response = self.client.get(
+            reverse("log_upload_detail", kwargs={"pk": upload.pk}),
+            {"page": 2}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.context["logs"]), 5)
+        self.assertEqual(response.context["page_obj"].number, 2)
+    
+    def test_log_upload_detail(self):
+        upload = LogUpload.objects.create(
+            file_hash="a" * 64,
+            file_name="test.log"
+        )
+
+        Log.objects.create(
+            level="INFO",
+            message="Application started",
+            upload=upload
+        )
+
+        response = self.client.get(
+            reverse("log_upload_detail", kwargs={"pk": upload.pk})
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "logs/upload_detail.html")
+        self.assertContains(response, "test.log")
+        self.assertContains(response, "Application started")
+
+    def test_log_upload_detail_counts(self):
+        upload = LogUpload.objects.create(
+            file_hash="b" * 64,
+            file_name="count_test.log"
+        )
+
+        Log.objects.create(
+            level="INFO",
+            message="Info log",
+            upload=upload
+        )
+
+        Log.objects.create(
+            level="INFO",
+            message="Another info log",
+            upload=upload
+        )
+
+        Log.objects.create(
+            level="WARNING",
+            message="Warning log",
+            upload=upload
+        )
+
+        Log.objects.create(
+            level="ERROR",
+            message="Error log",
+            upload=upload
+        )
+
+        response = self.client.get(
+            reverse("log_upload_detail", kwargs={"pk": upload.pk})
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["total_count"], 4)
+        self.assertEqual(response.context["info_count"], 2)
+        self.assertEqual(response.context["warning_count"], 1)
+        self.assertEqual(response.context["error_count"], 1)
+
+    def test_log_upload_detail_pagination(self):
+        upload = LogUpload.objects.create(
+            file_hash="c" * 64,
+            file_name="pagination_test.log"
+        )
+
+        for i in range(25):
+            Log.objects.create(
+                level="INFO",
+                message=f"Test log {i}",
+                upload=upload
+            )
+
+        response = self.client.get(
+            reverse("log_upload_detail", kwargs={"pk": upload.pk})
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.context["logs"]), 20)
+        self.assertEqual(
+            response.context["page_obj"].paginator.num_pages,
+            2
+        )
+
+    def test_log_upload_detail_pagination_second_page(self):
+        upload = LogUpload.objects.create(
+            file_hash="d" * 64,
+            file_name="pagination_test.log"
+        )
+
+        for i in range(25):
+            Log.objects.create(
+                level="INFO",
+                message=f"Test log {i}",
+                upload=upload
+            )
+
+        response = self.client.get(
+            reverse("log_upload_detail", kwargs={"pk": upload.pk}),
+            {"page": 2}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.context["logs"]), 5)
+        self.assertEqual(response.context["page_obj"].number, 2)
 
 class LogParserTests(TestCase):
 

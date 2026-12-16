@@ -15,6 +15,14 @@ class Log(models.Model):
 
     message = models.TextField()
 
+    upload = models.ForeignKey(
+        "LogUpload",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="logs"
+    )
+
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
@@ -24,7 +32,7 @@ class Log(models.Model):
 class LogUpload(models.Model):
     file_hash = models.CharField(
         max_length=64,
-        unique=True
+#        unique=True
     )
 
     file_name = models.CharField(

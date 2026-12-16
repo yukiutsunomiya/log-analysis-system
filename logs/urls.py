@@ -5,6 +5,11 @@ urlpatterns = [
     path("", views.log_list, name="log_list"),
     path("upload/", views.log_upload, name="log_upload"),
     path("uploads/", views.log_upload_list, name="log_upload_list"),
+    path("uploads/<int:pk>/", views.log_upload_detail, name="log_upload_detail"),
+
+    # ERRORログ一覧
+    path("errors/", views.log_error_list, name="log_error_list"),
+
     path("<int:pk>/", views.log_detail, name="log_detail"),
     path("<int:pk>/delete/", views.log_delete, name="log_delete"),
     path("<int:pk>/edit/", views.log_edit, name="log_edit"),

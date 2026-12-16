@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>アップロード詳細</title>
+
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+
+<body>
+
+    <h1>アップロード詳細</h1>
+
+    <!-- アップロード履歴に戻る -->
+    <p>
+        <a href="{% url 'log_upload_list' %}">
+            アップロード履歴へ戻る
+        </a>
+    </p>
+
+    <!-- アップロード情報 -->
+    <h2>ファイル情報</h2>
+
+    <table border="1">
+        <tr>
+            <th>ファイル名</th>
+            <td>{{ upload.file.name }}</td>
+        </tr>
+        <tr>
+            <th>アップロード日時</th>
+            <td>{{ upload.uploaded_at }}</td>
+        </tr>
+    </table>
+
+
+    <!-- ログ件数集計 -->
+    <h2>ログ件数集計</h2>
+
+    <table border="1">
+        <tr>
+            <th>全ログ件数</th>
+            <td>{{ total_count }}</td>
+        </tr>
+        <tr>
+            <th>INFO</th>
+            <td>{{ info_count }}</td>
+        </tr>
+        <tr>
+            <th>WARNING</th>
+            <td>{{ warning_count }}</td>
+        </tr>
+        <tr>
+            <th>ERROR</th>
+            <td>{{ error_count }}</td>
+        </tr>
+    </table>
+
+
+    <!-- ログレベル別円グラフ -->
+    <h2>ログレベル別の割合</h2>
+
+    <div style="width: 400px;">
+        <canvas id="logChart"></canvas>
+    </div>
+
+
+    <!-- 日付別ログ件数 -->
+    <h2>日付別ログ件数</h2>
+
+    {% if daily_counts %}
+        <div style="width: 800px;">
+            <canvas id="dailyChart"></canvas>
+        </div>
+
+        <table border="1">
+            <tr>
+                <th>日付</th>
+                <th>ログ件数</th>
+            </tr>
+
+            {% for item in daily_counts %}
+                <tr>
+                    <td>{{ item.date|date:"Y-m-d" }}</td>
+                    <td>{{ item.count }}</td>
+                </tr>
+            {% endfor %}
+        </table>
+    {% else %}
+        <p>日付別の集計データはありません。</p>
+    {% endif %}
+
+
+    <!-- 時間別ログ件数 -->
+    <h2>時間別ログ件数</h2>
+
+    {% if hourly_counts %}
+        <div style="width: 800px;">
+            <canvas id="hourlyChart"></canvas>
+        </div>
+
+        <table border="1">
+            <tr>
+                <th>日時</th>
+                <th>ログ件数</th>
+            </tr>
+
+            {% for item in hourly_counts %}
+                <tr>
+                    <td>{{ item.hour|date:"Y-m-d H:i" }}</td>
+                    <td>{{ item.count }}</td>
+                </tr>
+            {% endfor %}
+        </table>
+    {% else %}
+        <p>時間別の集計データはありません。</p>
+    {% endif %}
+
+
+    <!-- ログ一覧 -->
+    <h2>ログ一覧</h2>
+
+    <table border="1">
+        <thead>
+            <tr>
+                <th>日時</th>
+                <th>レベル</th>
+                <th>メッセージ</th>
+            </tr>
+        </thead>
+
+        <tbody>
+            {% for log in logs %}
+                <tr>
+                    <td>{{ log.created_at }}</td>
+                    <td>{{ log.level }}</td>
+                    <td>{{ log.message }}</td>
+                </tr>
+            {% empty %}
+                <tr>
+                    <td colspan="3">
+                        ログデータがありません。
+                    </td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+
+    <!-- ページネーション -->
+    <div>
+        {% if page_obj.has_previous %}
+            <a href="?page=1">最初</a>
+
+            <a href="?page={{ page_obj.previous_page_number }}">
+                前へ
+            </a>
+        {% endif %}
+
+        <span>
+            {{ page_obj.number }} / {{ page_obj.paginator.num_pages }} ページ
+        </span>
+
+        {% if page_obj.has_next %}
+            <a href="?page={{ page_obj.next_page_number }}">
+                次へ
+            </a>
+
+            <a href="?page={{ page_obj.paginator.num_pages }}">
+                最後
+            </a>
+        {% endif %}
+    </div>
+
+
+    <!-- グラフ用データをJSON形式でHTMLに埋め込む -->
+    {{ daily_labels|json_script:"daily-labels" }}
+    {{ daily_data|json_script:"daily-data" }}
+
+    {{ hourly_labels|json_script:"hourly-labels" }}
+    {{ hourly_data|json_script:"hourly-data" }}
+
+    {{ info_count|json_script:"info-count" }}
+    {{ warning_count|json_script:"warning-count" }}
+    {{ error_count|json_script:"error-count" }}
+
+
+    <!-- Chart.js -->
+    <script>
+
+        // ログレベル別の件数を取得
+        const infoCount = JSON.parse(
+            document.getElementById("info-count").textContent
+        );
+
+        const warningCount = JSON.parse(
+            document.getElementById("warning-count").textContent
+        );
+
+        const errorCount = JSON.parse(
+            document.getElementById("error-count").textContent
+        );
+
+
+        // ログレベル別の円グラフ
+        const logCanvas = document.getElementById("logChart");
+
+        if (logCanvas) {
+            new Chart(logCanvas, {
+                type: "pie",
+
+                data: {
+                    labels: ["INFO", "WARNING", "ERROR"],
+
+                    datasets: [{
+                        data: [
+                            infoCount,
+                            warningCount,
+                            errorCount
+                        ]
+                    }]
+                }
+            });
+        }
+
+
+        // 日付別グラフ用データを取得
+        const dailyLabels = JSON.parse(
+            document.getElementById("daily-labels").textContent
+        );
+
+        const dailyData = JSON.parse(
+            document.getElementById("daily-data").textContent
+        );
+
+
+        // 日付別の折れ線グラフ
+        const dailyCanvas = document.getElementById("dailyChart");
+
+        if (dailyCanvas) {
+            new Chart(dailyCanvas, {
+                type: "line",
+
+                data: {
+                    labels: dailyLabels,
+
+                    datasets: [{
+                        label: "ログ件数",
+                        data: dailyData,
+                        fill: false,
+                        tension: 0.1
+                    }]
+                },
+
+                options: {
+                    responsive: true,
+
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                precision: 0
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+
+        // 時間別グラフ用データを取得
+        const hourlyLabels = JSON.parse(
+            document.getElementById("hourly-labels").textContent
+        );
+
+        const hourlyData = JSON.parse(
+            document.getElementById("hourly-data").textContent
+        );
+
+
+        // 時間別の棒グラフ
+        const hourlyCanvas = document.getElementById("hourlyChart");
+
+        if (hourlyCanvas) {
+            new Chart(hourlyCanvas, {
+                type: "bar",
+
+                data: {
+                    labels: hourlyLabels,
+
+                    datasets: [{
+                        label: "ログ件数",
+                        data: hourlyData
+                    }]
+                },
+
+                options: {
+                    responsive: true,
+
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                precision: 0
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+    </script>
+
+</body>
+</html>
