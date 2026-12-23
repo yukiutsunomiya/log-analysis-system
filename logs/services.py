@@ -18,3 +18,62 @@ def parse_log_content(content):
         parsed_logs.append((level, line))
 
     return parsed_logs
+
+def classify_log_message(message):
+    """
+    ログメッセージの内容から分類を判定する
+    """
+
+    # 小文字に変換して検索しやすくする
+    text = message.lower()
+
+    # データベース関連
+    database_keywords = [
+        "database",
+        "mysql",
+        "sql",
+        "query",
+        "deadlock",
+    ]
+
+    # 認証関連
+    auth_keywords = [
+        "login",
+        "logout",
+        "authentication",
+        "password",
+        "unauthorized",
+    ]
+
+    # ネットワーク関連
+    network_keywords = [
+        "connection",
+        "network",
+        "timeout",
+        "socket",
+        "http",
+    ]
+
+    # ファイル関連
+    file_keywords = [
+        "file",
+        "directory",
+        "permission denied",
+        "no such file",
+        "path",
+    ]
+
+    if any(keyword in text for keyword in database_keywords):
+        return "DATABASE"
+
+    elif any(keyword in text for keyword in auth_keywords):
+        return "AUTH"
+
+    elif any(keyword in text for keyword in network_keywords):
+        return "NETWORK"
+
+    elif any(keyword in text for keyword in file_keywords):
+        return "FILE"
+
+    else:
+        return "OTHER"

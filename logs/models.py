@@ -8,9 +8,24 @@ class Log(models.Model):
         ("ERROR", "ERROR"),
     ]
 
+    CATEGORY_CHOICES = [
+        ("DATABASE", "データベース"),
+        ("AUTH", "認証"),
+        ("NETWORK", "ネットワーク"),
+        ("FILE", "ファイル"),
+        ("OTHER", "その他"),
+    ]
+
     level = models.CharField(
         max_length=10,
         choices=LEVEL_CHOICES
+    )
+
+    # ログの分類
+    category = models.CharField(
+        max_length=20,
+        choices=CATEGORY_CHOICES,
+        default="OTHER"
     )
 
     message = models.TextField()
@@ -32,7 +47,7 @@ class Log(models.Model):
 class LogUpload(models.Model):
     file_hash = models.CharField(
         max_length=64,
-#        unique=True
+        unique=True
     )
 
     file_name = models.CharField(

@@ -1,315 +1,502 @@
-<!DOCTYPE html>
-<html lang="ja">
-<head>
-    <meta charset="UTF-8">
-    <title>アップロード詳細</title>
 
-    <!-- Chart.js -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-</head>
+{% extends "logs/base.html" %}
 
-<body>
+{% block title %}アップロード詳細{% endblock %}
 
-    <h1>アップロード詳細</h1>
+{% block content %}
 
-    <!-- アップロード履歴に戻る -->
-    <p>
-        <a href="{% url 'log_upload_list' %}">
+<div class="container-fluid">
+
+    <!-- ページタイトル -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
+
+        <div>
+            <h1 class="h3 fw-bold mb-2">アップロード詳細</h1>
+            <p class="text-secondary mb-0 text-break">
+                {{ upload.file_name }}
+            </p>
+        </div>
+
+        <a href="{% url 'log_upload_list' %}"
+           class="btn btn-outline-secondary mt-2 mt-md-0">
             アップロード履歴へ戻る
         </a>
-    </p>
 
-    <!-- アップロード情報 -->
-    <h2>ファイル情報</h2>
+    </div>
 
-    <table border="1">
-        <tr>
-            <th>ファイル名</th>
-            <td>{{ upload.file.name }}</td>
-        </tr>
-        <tr>
-            <th>アップロード日時</th>
-            <td>{{ upload.uploaded_at }}</td>
-        </tr>
-    </table>
+    <!-- ファイル情報 -->
+    <div class="card mb-4">
 
+        <div class="card-header">
+            <h2 class="h5 fw-semibold mb-0">ファイル情報</h2>
+        </div>
+
+        <div class="card-body">
+
+            <div class="table-responsive">
+
+                <table class="table table-bordered mb-0">
+
+                    <tbody>
+
+                        <tr>
+                            <th class="table-light" style="width: 30%;">
+                                ファイル名
+                            </th>
+                            <td class="text-break">
+                                {{ upload.file_name }}
+                            </td>
+                        </tr>
+
+                        <tr>
+                            <th class="table-light">
+                                アップロード日時
+                            </th>
+                            <td>
+                                {{ upload.uploaded_at|date:"Y-m-d H:i:s" }}
+                            </td>
+                        </tr>
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        </div>
+
+    </div>
 
     <!-- ログ件数集計 -->
-    <h2>ログ件数集計</h2>
+    <h2 class="h4 fw-bold mb-3">ログ件数集計</h2>
 
-    <table border="1">
-        <tr>
-            <th>全ログ件数</th>
-            <td>{{ total_count }}</td>
-        </tr>
-        <tr>
-            <th>INFO</th>
-            <td>{{ info_count }}</td>
-        </tr>
-        <tr>
-            <th>WARNING</th>
-            <td>{{ warning_count }}</td>
-        </tr>
-        <tr>
-            <th>ERROR</th>
-            <td>{{ error_count }}</td>
-        </tr>
-    </table>
+    <div class="row g-3 mb-4">
 
+        <div class="col-12 col-md-6 col-xl-3">
+            <div class="card h-100 border-start border-4">
+                <div class="card-body">
+                    <h3 class="fs-6 text-secondary mb-2">全ログ件数</h3>
+                    <p class="fs-2 fw-bold mb-0">{{ total_count }} 件</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-md-6 col-xl-3">
+            <div class="card h-100 border-start border-4 border-primary">
+                <div class="card-body">
+                    <h3 class="fs-6 text-primary mb-2">INFO</h3>
+                    <p class="fs-2 fw-bold mb-0">{{ info_count }} 件</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-md-6 col-xl-3">
+            <div class="card h-100 border-start border-4 border-warning">
+                <div class="card-body">
+                    <h3 class="fs-6 text-warning mb-2">WARNING</h3>
+                    <p class="fs-2 fw-bold mb-0">{{ warning_count }} 件</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-md-6 col-xl-3">
+            <div class="card h-100 border-start border-4 border-danger">
+                <div class="card-body">
+                    <h3 class="fs-6 text-danger mb-2">ERROR</h3>
+                    <p class="fs-2 fw-bold mb-0">{{ error_count }} 件</p>
+                </div>
+            </div>
+        </div>
+
+    </div>
 
     <!-- ログレベル別円グラフ -->
-    <h2>ログレベル別の割合</h2>
+    <div class="card mb-4">
 
-    <div style="width: 400px;">
-        <canvas id="logChart"></canvas>
+        <div class="card-header">
+            <h2 class="h5 fw-semibold mb-0">ログレベル別の割合</h2>
+        </div>
+
+        <div class="card-body">
+
+            <div style="max-width: 450px; margin: 0 auto;">
+                <canvas id="logChart"></canvas>
+            </div>
+
+        </div>
+
     </div>
-
 
     <!-- 日付別ログ件数 -->
-    <h2>日付別ログ件数</h2>
+    <div class="card mb-4">
 
-    {% if daily_counts %}
-        <div style="width: 800px;">
-            <canvas id="dailyChart"></canvas>
+        <div class="card-header">
+            <h2 class="h5 fw-semibold mb-0">日付別ログ件数</h2>
         </div>
 
-        <table border="1">
-            <tr>
-                <th>日付</th>
-                <th>ログ件数</th>
-            </tr>
+        <div class="card-body">
 
-            {% for item in daily_counts %}
-                <tr>
-                    <td>{{ item.date|date:"Y-m-d" }}</td>
-                    <td>{{ item.count }}</td>
-                </tr>
-            {% endfor %}
-        </table>
-    {% else %}
-        <p>日付別の集計データはありません。</p>
-    {% endif %}
+            {% if daily_counts %}
 
+                <div class="mb-4" style="height: 300px;">
+                    <canvas id="dailyChart"></canvas>
+                </div>
 
-    <!-- 時間別ログ件数 -->
-    <h2>時間別ログ件数</h2>
+                <div class="table-responsive">
 
-    {% if hourly_counts %}
-        <div style="width: 800px;">
-            <canvas id="hourlyChart"></canvas>
+                    <table class="table table-striped table-hover align-middle mb-0">
+
+                        <thead class="table-light">
+                            <tr>
+                                <th>日付</th>
+                                <th>ログ件数</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+                            {% for item in daily_counts %}
+                                <tr>
+                                    <td>{{ item.date|date:"Y-m-d" }}</td>
+                                    <td>{{ item.count }} 件</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+
+                    </table>
+
+                </div>
+
+            {% else %}
+
+                <div class="alert alert-info mb-0">
+                    日付別の集計データはありません。
+                </div>
+
+            {% endif %}
+
         </div>
 
-        <table border="1">
-            <tr>
-                <th>日時</th>
-                <th>ログ件数</th>
-            </tr>
-
-            {% for item in hourly_counts %}
-                <tr>
-                    <td>{{ item.hour|date:"Y-m-d H:i" }}</td>
-                    <td>{{ item.count }}</td>
-                </tr>
-            {% endfor %}
-        </table>
-    {% else %}
-        <p>時間別の集計データはありません。</p>
-    {% endif %}
-
-
-    <!-- ログ一覧 -->
-    <h2>ログ一覧</h2>
-
-    <table border="1">
-        <thead>
-            <tr>
-                <th>日時</th>
-                <th>レベル</th>
-                <th>メッセージ</th>
-            </tr>
-        </thead>
-
-        <tbody>
-            {% for log in logs %}
-                <tr>
-                    <td>{{ log.created_at }}</td>
-                    <td>{{ log.level }}</td>
-                    <td>{{ log.message }}</td>
-                </tr>
-            {% empty %}
-                <tr>
-                    <td colspan="3">
-                        ログデータがありません。
-                    </td>
-                </tr>
-            {% endfor %}
-        </tbody>
-    </table>
-
-
-    <!-- ページネーション -->
-    <div>
-        {% if page_obj.has_previous %}
-            <a href="?page=1">最初</a>
-
-            <a href="?page={{ page_obj.previous_page_number }}">
-                前へ
-            </a>
-        {% endif %}
-
-        <span>
-            {{ page_obj.number }} / {{ page_obj.paginator.num_pages }} ページ
-        </span>
-
-        {% if page_obj.has_next %}
-            <a href="?page={{ page_obj.next_page_number }}">
-                次へ
-            </a>
-
-            <a href="?page={{ page_obj.paginator.num_pages }}">
-                最後
-            </a>
-        {% endif %}
     </div>
 
+    <!-- 時間別ログ件数 -->
+    <div class="card mb-4">
 
-    <!-- グラフ用データをJSON形式でHTMLに埋め込む -->
-    {{ daily_labels|json_script:"daily-labels" }}
-    {{ daily_data|json_script:"daily-data" }}
+        <div class="card-header">
+            <h2 class="h5 fw-semibold mb-0">時間別ログ件数</h2>
+        </div>
 
-    {{ hourly_labels|json_script:"hourly-labels" }}
-    {{ hourly_data|json_script:"hourly-data" }}
+        <div class="card-body">
 
-    {{ info_count|json_script:"info-count" }}
-    {{ warning_count|json_script:"warning-count" }}
-    {{ error_count|json_script:"error-count" }}
+            {% if hourly_counts %}
 
+                <div class="mb-4" style="height: 300px;">
+                    <canvas id="hourlyChart"></canvas>
+                </div>
 
-    <!-- Chart.js -->
-    <script>
+                <div class="table-responsive">
 
-        // ログレベル別の件数を取得
-        const infoCount = JSON.parse(
-            document.getElementById("info-count").textContent
-        );
+                    <table class="table table-striped table-hover align-middle mb-0">
 
-        const warningCount = JSON.parse(
-            document.getElementById("warning-count").textContent
-        );
+                        <thead class="table-light">
+                            <tr>
+                                <th>日時</th>
+                                <th>ログ件数</th>
+                            </tr>
+                        </thead>
 
-        const errorCount = JSON.parse(
-            document.getElementById("error-count").textContent
-        );
+                        <tbody>
+                            {% for item in hourly_counts %}
+                                <tr>
+                                    <td class="text-nowrap">
+                                        {{ item.hour|date:"Y-m-d H:i" }}
+                                    </td>
+                                    <td>{{ item.count }} 件</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
 
+                    </table>
 
-        // ログレベル別の円グラフ
-        const logCanvas = document.getElementById("logChart");
+                </div>
 
-        if (logCanvas) {
-            new Chart(logCanvas, {
-                type: "pie",
+            {% else %}
 
-                data: {
-                    labels: ["INFO", "WARNING", "ERROR"],
+                <div class="alert alert-info mb-0">
+                    時間別の集計データはありません。
+                </div>
 
-                    datasets: [{
-                        data: [
-                            infoCount,
-                            warningCount,
-                            errorCount
-                        ]
-                    }]
-                }
-            });
-        }
+            {% endif %}
 
+        </div>
 
-        // 日付別グラフ用データを取得
-        const dailyLabels = JSON.parse(
-            document.getElementById("daily-labels").textContent
-        );
+    </div>
 
-        const dailyData = JSON.parse(
-            document.getElementById("daily-data").textContent
-        );
+    <!-- ログ一覧 -->
+    <div class="card mb-4">
 
+        <div class="card-header">
+            <h2 class="h5 fw-semibold mb-0">ログ一覧</h2>
+        </div>
 
-        // 日付別の折れ線グラフ
-        const dailyCanvas = document.getElementById("dailyChart");
+        <div class="card-body">
 
-        if (dailyCanvas) {
-            new Chart(dailyCanvas, {
-                type: "line",
+            <div class="table-responsive">
 
-                data: {
-                    labels: dailyLabels,
+                <table class="table table-striped table-hover align-middle mb-0">
 
-                    datasets: [{
-                        label: "ログ件数",
-                        data: dailyData,
-                        fill: false,
-                        tension: 0.1
-                    }]
-                },
+                    <thead class="table-light">
+                        <tr>
+                            <th>日時</th>
+                            <th>レベル</th>
+                            <th>メッセージ</th>
+                        </tr>
+                    </thead>
 
-                options: {
-                    responsive: true,
+                    <tbody>
 
-                    scales: {
-                        y: {
-                            beginAtZero: true,
-                            ticks: {
-                                precision: 0
-                            }
+                        {% for log in logs %}
+
+                            <tr>
+
+                                <td class="text-nowrap">
+                                    {{ log.created_at|date:"Y-m-d H:i:s" }}
+                                </td>
+
+                                <td>
+                                    {% if log.level == "INFO" %}
+                                        <span class="badge text-bg-primary">INFO</span>
+                                    {% elif log.level == "WARNING" %}
+                                        <span class="badge text-bg-warning">WARNING</span>
+                                    {% elif log.level == "ERROR" %}
+                                        <span class="badge text-bg-danger">ERROR</span>
+                                    {% endif %}
+                                </td>
+
+                                <td class="text-break">
+                                    {{ log.message }}
+                                </td>
+
+                            </tr>
+
+                        {% empty %}
+
+                            <tr>
+                                <td colspan="3" class="text-center text-muted py-4">
+                                    ログデータがありません。
+                                </td>
+                            </tr>
+
+                        {% endfor %}
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+            <!-- ページネーション -->
+            <div class="d-flex flex-column flex-md-row justify-content-between align-items-center gap-3 mt-4">
+
+                <p class="text-secondary mb-0">
+                    {{ page_obj.number }} /
+                    {{ page_obj.paginator.num_pages }} ページ
+                </p>
+
+                <nav aria-label="ログ一覧ページ">
+
+                    <ul class="pagination mb-0">
+
+                        {% if page_obj.has_previous %}
+
+                            <li class="page-item">
+                                <a class="page-link" href="?page=1">
+                                    最初
+                                </a>
+                            </li>
+
+                            <li class="page-item">
+                                <a class="page-link" href="?page={{ page_obj.previous_page_number }}">
+                                    前へ
+                                </a>
+                            </li>
+
+                        {% endif %}
+
+                        <li class="page-item active">
+                            <span class="page-link">
+                                {{ page_obj.number }}
+                            </span>
+                        </li>
+
+                        {% if page_obj.has_next %}
+
+                            <li class="page-item">
+                                <a class="page-link" href="?page={{ page_obj.next_page_number }}">
+                                    次へ
+                                </a>
+                            </li>
+
+                            <li class="page-item">
+                                <a class="page-link" href="?page={{ page_obj.paginator.num_pages }}">
+                                    最後
+                                </a>
+                            </li>
+
+                        {% endif %}
+
+                    </ul>
+
+                </nav>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+<!-- グラフ用データをJSON形式でHTMLに埋め込む -->
+{{ daily_labels|json_script:"daily-labels" }}
+{{ daily_data|json_script:"daily-data" }}
+
+{{ hourly_labels|json_script:"hourly-labels" }}
+{{ hourly_data|json_script:"hourly-data" }}
+
+{{ info_count|json_script:"info-count" }}
+{{ warning_count|json_script:"warning-count" }}
+{{ error_count|json_script:"error-count" }}
+
+{% endblock %}
+
+{% block extra_js %}
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script>
+
+    // ログレベル別の件数を取得
+    const infoCount = JSON.parse(
+        document.getElementById("info-count").textContent
+    );
+
+    const warningCount = JSON.parse(
+        document.getElementById("warning-count").textContent
+    );
+
+    const errorCount = JSON.parse(
+        document.getElementById("error-count").textContent
+    );
+
+    // ログレベル別の円グラフ
+    const logCanvas = document.getElementById("logChart");
+
+    if (logCanvas) {
+        new Chart(logCanvas, {
+            type: "pie",
+
+            data: {
+                labels: ["INFO", "WARNING", "ERROR"],
+
+                datasets: [{
+                    data: [
+                        infoCount,
+                        warningCount,
+                        errorCount
+                    ]
+                }]
+            },
+
+            options: {
+                responsive: true
+            }
+        });
+    }
+
+    // 日付別グラフ用データを取得
+    const dailyLabels = JSON.parse(
+        document.getElementById("daily-labels").textContent
+    );
+
+    const dailyData = JSON.parse(
+        document.getElementById("daily-data").textContent
+    );
+
+    // 日付別の折れ線グラフ
+    const dailyCanvas = document.getElementById("dailyChart");
+
+    if (dailyCanvas) {
+        new Chart(dailyCanvas, {
+            type: "line",
+
+            data: {
+                labels: dailyLabels,
+
+                datasets: [{
+                    label: "ログ件数",
+                    data: dailyData,
+                    fill: false,
+                    tension: 0.1
+                }]
+            },
+
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        ticks: {
+                            precision: 0
                         }
                     }
                 }
-            });
-        }
+            }
+        });
+    }
 
+    // 時間別グラフ用データを取得
+    const hourlyLabels = JSON.parse(
+        document.getElementById("hourly-labels").textContent
+    );
 
-        // 時間別グラフ用データを取得
-        const hourlyLabels = JSON.parse(
-            document.getElementById("hourly-labels").textContent
-        );
+    const hourlyData = JSON.parse(
+        document.getElementById("hourly-data").textContent
+    );
 
-        const hourlyData = JSON.parse(
-            document.getElementById("hourly-data").textContent
-        );
+    // 時間別の棒グラフ
+    const hourlyCanvas = document.getElementById("hourlyChart");
 
+    if (hourlyCanvas) {
+        new Chart(hourlyCanvas, {
+            type: "bar",
 
-        // 時間別の棒グラフ
-        const hourlyCanvas = document.getElementById("hourlyChart");
+            data: {
+                labels: hourlyLabels,
 
-        if (hourlyCanvas) {
-            new Chart(hourlyCanvas, {
-                type: "bar",
+                datasets: [{
+                    label: "ログ件数",
+                    data: hourlyData
+                }]
+            },
 
-                data: {
-                    labels: hourlyLabels,
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
 
-                    datasets: [{
-                        label: "ログ件数",
-                        data: hourlyData
-                    }]
-                },
-
-                options: {
-                    responsive: true,
-
-                    scales: {
-                        y: {
-                            beginAtZero: true,
-                            ticks: {
-                                precision: 0
-                            }
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        ticks: {
+                            precision: 0
                         }
                     }
                 }
-            });
-        }
+            }
+        });
+    }
 
-    </script>
+</script>
 
-</body>
-</html>
+{% endblock %}

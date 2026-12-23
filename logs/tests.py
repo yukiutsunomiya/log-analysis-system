@@ -1,9 +1,14 @@
+import csv
+import io
+
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
+from datetime import timedelta
 from .models import Log, LogUpload
-from .services import parse_log_content
+from .services import parse_log_content, classify_log_message
 from django.core.files.uploadedfile import SimpleUploadedFile
-from .forms import LogUploadForm
+from .forms import LogUploadForm, LogEditForm
 
 
 class LogViewTests(TestCase):
@@ -20,6 +25,74 @@ class LogViewTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
+
+    def test_error_detection_normal(self):
+        # ERRORログを5件作成
+        for i in range(5):
+            Log.objects.create(
+                level="ERROR",
+                message=f"Error message {i}"
+            )
+
+        response = self.client.get(
+            reverse("log_list")
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        # 異常検知されないことを確認
+        self.assertEqual(
+            response.context["recent_error_count"],
+            5
+        )
+
+        self.assertFalse(
+            response.context["is_error_detected"]
+        )
+
+    def test_error_detection_boundary(self):
+        # ERRORログを9件作成
+        for i in range(9):
+            Log.objects.create(
+                level="ERROR",
+                message=f"Error message {i}"
+            )
+
+        response = self.client.get(
+            reverse("log_list")
+        )
+
+        # 9件では異常検知されないことを確認
+        self.assertEqual(
+            response.context["recent_error_count"],
+            9
+        )
+
+        self.assertFalse(
+            response.context["is_error_detected"]
+        )
+
+    def test_error_detection_abnormal(self):
+        # ERRORログを10件作成
+        for i in range(10):
+            Log.objects.create(
+                level="ERROR",
+                message=f"Error message {i}"
+            )
+
+        response = self.client.get(
+            reverse("log_list")
+        )
+
+        # 10件で異常検知されることを確認
+        self.assertEqual(
+            response.context["recent_error_count"],
+            10
+        )
+
+        self.assertTrue(
+            response.context["is_error_detected"]
+        )
 
     def test_log_detail(self):
         response = self.client.get(
@@ -72,6 +145,44 @@ class LogViewTests(TestCase):
         self.assertContains(response, "Database connection failed")
         self.assertNotContains(response, "Application started")
 
+    def test_log_filter_by_invalid_level(self):
+        response = self.client.get(
+            reverse("log_list"),
+            {"level": "INVALID"}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.context["logs"]), 0)
+
+    def test_log_filter_by_invalid_category(self):
+        response = self.client.get(
+            reverse("log_list"),
+            {"category": "INVALID"}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.context["logs"]), 0)
+
+    def test_log_search_by_nonexistent_keyword(self):
+        response = self.client.get(
+            reverse("log_list"),
+            {"q": "NoSuchKeyword"}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.context["logs"]), 0)
+
+    def test_log_search_with_empty_keyword(self):
+        response = self.client.get(
+            reverse("log_list"),
+            {"q": ""}
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        # 空のキーワードでは絞り込みされない
+        self.assertContains(response, "Application started")
+
     def test_log_search_by_keyword(self):
         Log.objects.create(
             level="ERROR",
@@ -104,6 +215,42 @@ class LogViewTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, "Application started")
+
+    def test_log_filter_by_invalid_start_date(self):
+        response = self.client.get(
+            reverse("log_list"),
+            {"start_date": "2026-02-30"}
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+    def test_log_filter_by_invalid_end_date(self):
+        response = self.client.get(
+            reverse("log_list"),
+            {"end_date": "2026-02-30"}
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+    def test_log_filter_by_invalid_date_format(self):
+        response = self.client.get(
+            reverse("log_list"),
+            {"start_date": "2026/01/01"}
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+    def test_log_filter_start_date_after_end_date(self):
+        response = self.client.get(
+            reverse("log_list"),
+            {
+                "start_date": "2099-01-01",
+                "end_date": "2000-01-01"
+            }
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.context["logs"]), 0)
 
     def test_log_pagination(self):
         Log.objects.all().delete()
@@ -228,6 +375,54 @@ class LogViewTests(TestCase):
         )
         self.assertEqual(
             Log.objects.filter(level="ERROR").count(),
+            1
+        )
+
+    def test_log_upload_saves_categories(self):
+        # setUp()で作成されたログを削除
+        self.log.delete()
+
+        uploaded_file = SimpleUploadedFile(
+            "category_test.log",
+            (
+                b"2026-12-18 10:00:00 INFO MySQL connection established\n"
+                b"2026-12-18 10:01:00 ERROR Authentication failed\n"
+                b"2026-12-18 10:02:00 WARNING Network timeout\n"
+                b"2026-12-18 10:03:00 ERROR File not found\n"
+                b"2026-12-18 10:04:00 INFO Application started\n"
+            ),
+            content_type="text/plain"
+        )
+
+        response = self.client.post(
+            reverse("log_upload"),
+            {"file": uploaded_file}
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        self.assertEqual(
+            Log.objects.filter(category="DATABASE").count(),
+            1
+        )
+
+        self.assertEqual(
+            Log.objects.filter(category="AUTH").count(),
+            1
+        )
+
+        self.assertEqual(
+            Log.objects.filter(category="NETWORK").count(),
+            1
+        )
+
+        self.assertEqual(
+            Log.objects.filter(category="FILE").count(),
+            1
+        )
+
+        self.assertEqual(
+            Log.objects.filter(category="OTHER").count(),
             1
         )
 
@@ -407,6 +602,163 @@ class LogViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(response.context["uploads"]), 5)
         self.assertEqual(response.context["page_obj"].number, 2)
+
+    def test_log_error_list(self):
+        # ERRORログを作成
+        Log.objects.create(
+            level="ERROR",
+            message="Database connection failed"
+        )
+
+        # WARNINGログを作成
+        Log.objects.create(
+            level="WARNING",
+            message="High memory usage"
+        )
+
+        response = self.client.get(
+            reverse("log_error_list")
+        )
+
+        # 正常に表示されること
+        self.assertEqual(response.status_code, 200)
+
+        # ERRORログだけが表示されること
+        self.assertContains(
+            response,
+            "Database connection failed"
+        )
+
+        self.assertNotContains(
+            response,
+            "High memory usage"
+        )
+
+        # ERRORログの件数が正しいこと
+        self.assertEqual(
+            response.context["total_count"],
+            1
+        )
+
+    def test_log_error_list_search(self):
+        Log.objects.create(
+            level="ERROR",
+            message="Database connection failed"
+        )
+
+        Log.objects.create(
+            level="ERROR",
+            message="File not found"
+        )
+
+        response = self.client.get(
+            reverse("log_error_list"),
+            {"q": "Database"}
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        self.assertContains(
+            response,
+            "Database connection failed"
+        )
+
+        self.assertNotContains(
+            response,
+            "File not found"
+        )
+
+        self.assertEqual(
+            response.context["total_count"],
+            1
+        )
+
+    def test_log_error_message_counts(self):
+        Log.objects.create(
+            level="ERROR",
+            message="Database connection failed"
+        )
+
+        Log.objects.create(
+            level="ERROR",
+            message="Database connection failed"
+        )
+
+        Log.objects.create(
+            level="ERROR",
+            message="File not found"
+        )
+
+        response = self.client.get(
+            reverse("log_error_list")
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        counts = {
+            item["message"]: item["count"]
+            for item in response.context["error_message_counts"]
+        }
+
+        self.assertEqual(
+            counts["Database connection failed"],
+            2
+        )
+
+        self.assertEqual(
+            counts["File not found"],
+            1
+        )
+
+    def test_log_error_daily_counts(self):
+        # 現在の日付を取得
+        today = timezone.now()
+
+        # 昨日の日付を取得
+        yesterday = today - timedelta(days=1)
+
+        # ERRORログを3件作成
+        for i in range(2):
+            log = Log.objects.create(
+                level="ERROR",
+                message="Database connection failed"
+            )
+
+            Log.objects.filter(pk=log.pk).update(
+                created_at=today
+            )
+
+        log = Log.objects.create(
+            level="ERROR",
+            message="File not found"
+        )
+
+        Log.objects.filter(pk=log.pk).update(
+            created_at=yesterday
+        )
+
+        response = self.client.get(
+            reverse("log_error_list")
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        # 日付別の集計結果を取得
+        daily_labels = response.context["daily_error_labels"]
+        daily_data = response.context["daily_error_data"]
+
+        # 2日分のデータがあること
+        self.assertEqual(len(daily_labels), 2)
+        self.assertEqual(len(daily_data), 2)
+
+        # ERRORログの合計が3件であること
+        self.assertEqual(sum(daily_data), 3)
+
+        # 昨日の件数が1件であること
+        self.assertEqual(daily_data[0], 1)
+
+        # 今日の件数が2件であること
+        self.assertEqual(daily_data[1], 2)
     
     def test_log_upload_list_search_by_filename(self):
         LogUpload.objects.create(
@@ -460,6 +812,7 @@ class LogViewTests(TestCase):
             response,
             'value="error"'
         )
+
     def test_log_upload_detail(self):
         upload = LogUpload.objects.create(
             file_hash="a" * 64,
@@ -673,6 +1026,105 @@ class LogViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(response.context["logs"]), 5)
         self.assertEqual(response.context["page_obj"].number, 2)
+
+    def test_log_export_csv(self):
+        # setUp()で作成されたログを削除
+        self.log.delete()
+
+        # テスト用ログを作成
+        Log.objects.create(
+            level="INFO",
+            message="Application started"
+        )
+
+        Log.objects.create(
+            level="ERROR",
+            message="Database connection failed"
+        )
+
+        # CSV出力URLにアクセス
+        response = self.client.get(
+            reverse("log_export_csv")
+        )
+
+        # HTTPステータスを確認
+        self.assertEqual(response.status_code, 200)
+
+        # CSV形式で返されているか確認
+        self.assertEqual(
+            response["Content-Type"],
+            "text/csv; charset=utf-8"
+        )
+
+        # CSVの内容を取得
+        content = response.content.decode("utf-8-sig")
+
+        reader = csv.reader(io.StringIO(content))
+        rows = list(reader)
+
+        # ヘッダーを確認
+        self.assertEqual(
+            rows[0],
+            ["ID", "ログレベル", "カテゴリー", "メッセージ", "登録日時"]
+        )
+
+        # ログが2件出力されているか確認
+        self.assertEqual(len(rows), 3)
+
+        # ログの内容を確認
+        self.assertIn("Application started", content)
+        self.assertIn("Database connection failed", content)
+
+    def test_log_export_csv_with_level_filter(self):
+        # setUp()で作成されたログを削除
+        self.log.delete()
+
+        # テスト用ログを作成
+        Log.objects.create(
+            level="INFO",
+            message="Application started"
+        )
+
+        Log.objects.create(
+            level="ERROR",
+            message="Database connection failed"
+        )
+
+        # ERRORだけを指定してCSV出力
+        response = self.client.get(
+            reverse("log_export_csv"),
+            {"level": "ERROR"}
+        )
+
+        content = response.content.decode("utf-8-sig")
+
+        # ERRORログだけが含まれることを確認
+        self.assertIn("Database connection failed", content)
+        self.assertNotIn("Application started", content)
+
+    def test_log_export_csv_exports_all_matching_logs(self):
+        # setUp()で作成されたログを削除
+        self.log.delete()
+
+        # 25件のINFOログを作成
+        for i in range(25):
+            Log.objects.create(
+                level="INFO",
+                message=f"Test log {i}"
+            )
+
+        # CSV出力
+        response = self.client.get(
+            reverse("log_export_csv")
+        )
+
+        content = response.content.decode("utf-8-sig")
+
+        reader = csv.reader(io.StringIO(content))
+        rows = list(reader)
+
+        # ヘッダー1行 + ログ25件
+        self.assertEqual(len(rows), 26)
 
 class LogParserTests(TestCase):
 
@@ -764,3 +1216,511 @@ class LogUploadFormTests(TestCase):
 
         self.assertFalse(form.is_valid())
         self.assertIn("file", form.errors)
+    def test_txt_file_is_valid(self):
+        uploaded_file = SimpleUploadedFile(
+            "test.txt",
+            b"2026-12-20 10:00:00 INFO Application started",
+            content_type="text/plain"
+        )
+
+        form = LogUploadForm(
+            data={},
+            files={"file": uploaded_file}
+        )
+
+        self.assertTrue(form.is_valid())
+
+    def test_csv_file_is_invalid(self):
+        uploaded_file = SimpleUploadedFile(
+            "test.csv",
+            b"2026-12-20 10:00:00 INFO Application started",
+            content_type="text/csv"
+        )
+
+        form = LogUploadForm(
+            data={},
+            files={"file": uploaded_file}
+        )
+
+        self.assertFalse(form.is_valid())
+        self.assertIn("file", form.errors)
+
+
+class LogCategoryTests(TestCase):
+
+    def test_database_category(self):
+        result = classify_log_message(
+            "MySQL connection failed"
+        )
+        self.assertEqual(result, "DATABASE")
+
+    def test_auth_category(self):
+        result = classify_log_message(
+            "Authentication failed"
+        )
+        self.assertEqual(result, "AUTH")
+
+    def test_network_category(self):
+        result = classify_log_message(
+            "Network timeout"
+        )
+        self.assertEqual(result, "NETWORK")
+
+    def test_file_category(self):
+        result = classify_log_message(
+            "File not found"
+        )
+        self.assertEqual(result, "FILE")
+
+    def test_other_category(self):
+        result = classify_log_message(
+            "Something happened"
+        )
+        self.assertEqual(result, "OTHER")
+
+class LogEditFormTests(TestCase):
+
+    def test_normal_message_is_valid(self):
+        form = LogEditForm(
+            data={
+                "level": "INFO",
+                "message": "Application started"
+            }
+        )
+
+        self.assertTrue(form.is_valid())
+
+    def test_empty_message_is_invalid(self):
+        form = LogEditForm(
+            data={
+                "level": "INFO",
+                "message": "     "
+            }
+        )
+
+        self.assertFalse(form.is_valid())
+        self.assertIn("message", form.errors)
+
+    def test_too_long_message_is_invalid(self):
+        form = LogEditForm(
+            data={
+                "level": "INFO",
+                "message": "A" * 10001
+            }
+        )
+
+        self.assertFalse(form.is_valid())
+        self.assertIn("message", form.errors)
+
+    def test_invalid_level_is_invalid(self):
+        form = LogEditForm(
+            data={
+                "level": "INVALID",
+                "message": "Application started"
+            }
+        )
+
+        self.assertFalse(form.is_valid())
+        self.assertIn("level", form.errors)
+
+
+class LogCategoryFilterTests(TestCase):
+
+    def setUp(self):
+        # データベースカテゴリー
+        self.database_log = Log.objects.create(
+            level="ERROR",
+            category="DATABASE",
+            message="Database connection failed"
+        )
+
+        # 認証カテゴリー
+        self.auth_log = Log.objects.create(
+            level="ERROR",
+            category="AUTH",
+            message="Authentication failed"
+        )
+
+        # ネットワークカテゴリー
+        self.network_log = Log.objects.create(
+            level="WARNING",
+            category="NETWORK",
+            message="Network timeout"
+        )
+
+    def test_filter_by_category(self):
+        response = self.client.get(
+            reverse("log_list"),
+            {"category": "DATABASE"}
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        logs = response.context["logs"]
+
+        self.assertEqual(len(logs), 1)
+        self.assertEqual(logs[0].category, "DATABASE")
+
+    def test_filter_by_category_and_level(self):
+        response = self.client.get(
+            reverse("log_list"),
+            {
+                "category": "DATABASE",
+                "level": "ERROR"
+            }
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        logs = response.context["logs"]
+
+        self.assertEqual(len(logs), 1)
+        self.assertEqual(logs[0].category, "DATABASE")
+        self.assertEqual(logs[0].level, "ERROR")
+
+    def test_filter_by_category_level_and_keyword(self):
+        response = self.client.get(
+            reverse("log_list"),
+            {
+                "category": "DATABASE",
+                "level": "ERROR",
+                "q": "Database"
+            }
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        logs = response.context["logs"]
+
+        # 条件に一致するログが1件だけであること
+        self.assertEqual(len(logs), 1)
+
+        # 取得したログがすべての検索条件に一致すること
+        self.assertEqual(logs[0].category, "DATABASE")
+        self.assertEqual(logs[0].level, "ERROR")
+        self.assertIn("Database", logs[0].message)
+
+    def test_without_category_shows_all_logs(self):
+        response = self.client.get(
+            reverse("log_list")
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.context["logs"]), 3)
+
+    def test_csv_export_includes_category(self):
+        response = self.client.get(
+            reverse("log_export_csv"),
+            {"category": "DATABASE"}
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        csv_content = response.content.decode("utf-8-sig")
+
+        self.assertIn("カテゴリー", csv_content)
+        self.assertIn("データベース", csv_content)
+        self.assertIn("Database connection failed", csv_content)
+        self.assertNotIn("Authentication failed", csv_content)
+        self.assertNotIn("Network timeout", csv_content)
+
+    def test_csv_export_with_multiple_filters(self):
+        # 検索条件に一致しないログを追加
+
+        # ログレベルが異なるログ
+        Log.objects.create(
+            level="WARNING",
+            category="DATABASE",
+            message="Database maintenance warning"
+        )
+
+        # キーワードが一致しないログ
+        Log.objects.create(
+            level="ERROR",
+            category="DATABASE",
+            message="Query failed"
+        )
+
+        # カテゴリーが異なるログ
+        Log.objects.create(
+            level="ERROR",
+            category="AUTH",
+            message="Database authentication failed"
+        )
+
+        # 3つの検索条件を指定してCSV出力
+        response = self.client.get(
+            reverse("log_export_csv"),
+            {
+                "category": "DATABASE",
+                "level": "ERROR",
+                "q": "Database"
+            }
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        csv_content = response.content.decode("utf-8-sig")
+
+        # すべての条件に一致するログだけが出力されること
+        self.assertIn("Database connection failed", csv_content)
+
+        # 条件に一致しないログが出力されないこと
+        self.assertNotIn("Database maintenance warning", csv_content)
+        self.assertNotIn("Query failed", csv_content)
+        self.assertNotIn("Database authentication failed", csv_content)
+
+    def test_csv_export_with_invalid_start_date(self):
+        response = self.client.get(
+            reverse("log_export_csv"),
+            {"start_date": "2026-02-30"}
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        csv_content = response.content.decode("utf-8-sig")
+
+        self.assertIn("Database connection failed", csv_content)
+
+    def test_csv_export_with_invalid_end_date(self):
+        response = self.client.get(
+            reverse("log_export_csv"),
+            {"end_date": "2026-02-30"}
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        csv_content = response.content.decode("utf-8-sig")
+
+        self.assertIn("Database connection failed", csv_content)
+
+
+class LogPaginationTests(TestCase):
+
+    def setUp(self):
+        # DATABASE・ERRORのログを25件作成
+        for i in range(25):
+            Log.objects.create(
+                level="ERROR",
+                category="DATABASE",
+                message=f"Database error {i}"
+            )
+
+        # AUTH・INFOのログを5件作成
+        for i in range(5):
+            Log.objects.create(
+                level="INFO",
+                category="AUTH",
+                message=f"Authentication info {i}"
+            )
+
+    def test_first_page_shows_20_logs(self):
+        response = self.client.get(
+            reverse("log_list")
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.context["logs"]), 20)
+        self.assertEqual(response.context["page_obj"].number, 1)
+
+    def test_second_page_shows_remaining_logs(self):
+        response = self.client.get(
+            reverse("log_list"),
+            {"page": 2}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.context["logs"]), 10)
+        self.assertEqual(response.context["page_obj"].number, 2)
+
+    def test_category_filter_is_preserved_on_second_page(self):
+        # DATABASEで検索した1ページ目を取得
+        response = self.client.get(
+            reverse("log_list"),
+            {"category": "DATABASE"}
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        # 2ページ目へのリンクにカテゴリー条件があるか確認
+        self.assertContains(response, "category=DATABASE")
+
+        # DATABASEの2ページ目を取得
+        response = self.client.get(
+            reverse("log_list"),
+            {
+                "category": "DATABASE",
+                "page": 2
+            }
+        )
+
+        logs = response.context["logs"]
+
+        self.assertEqual(len(logs), 5)
+
+        for log in logs:
+            self.assertEqual(log.category, "DATABASE")
+
+    def test_level_filter_is_preserved_on_second_page(self):
+        # ERRORで検索した1ページ目を取得
+        response = self.client.get(
+            reverse("log_list"),
+            {"level": "ERROR"}
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        # 2ページ目へのリンクにログレベル条件があるか確認
+        self.assertContains(response, "level=ERROR")
+
+        # ERRORの2ページ目を取得
+        response = self.client.get(
+            reverse("log_list"),
+            {
+                "level": "ERROR",
+                "page": 2
+            }
+        )
+
+        logs = response.context["logs"]
+
+        self.assertEqual(len(logs), 5)
+
+        for log in logs:
+            self.assertEqual(log.level, "ERROR")
+
+    def test_keyword_filter_is_preserved_on_second_page(self):
+        # Databaseで検索した1ページ目を取得
+        response = self.client.get(
+            reverse("log_list"),
+            {"q": "Database"}
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        # 2ページ目へのリンクにキーワード条件があるか確認
+        self.assertContains(response, "q=Database")
+
+        # Databaseの2ページ目を取得
+        response = self.client.get(
+            reverse("log_list"),
+            {
+                "q": "Database",
+                "page": 2
+            }
+        )
+
+        logs = response.context["logs"]
+
+        self.assertEqual(len(logs), 5)
+
+        for log in logs:
+            self.assertIn("Database", log.message)
+
+    def test_start_date_filter_is_preserved_on_second_page(self):
+        start_date = (
+            timezone.localdate() - timedelta(days=1)
+        ).isoformat()
+
+        # 開始日で検索した1ページ目を取得
+        response = self.client.get(
+            reverse("log_list"),
+            {"start_date": start_date}
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        # 2ページ目へのリンクに開始日条件があるか確認
+        self.assertContains(response, f"start_date={start_date}")
+
+        # 開始日の2ページ目を取得
+        response = self.client.get(
+            reverse("log_list"),
+            {
+                "start_date": start_date,
+                "page": 2
+            }
+        )
+
+        logs = response.context["logs"]
+
+        self.assertEqual(len(logs), 10)
+
+    def test_end_date_filter_is_preserved_on_second_page(self):
+        end_date = (
+            timezone.localdate() + timedelta(days=1)
+        ).isoformat()
+
+        # 終了日で検索した1ページ目を取得
+        response = self.client.get(
+            reverse("log_list"),
+            {"end_date": end_date}
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        # 2ページ目へのリンクに終了日条件があるか確認
+        self.assertContains(response, f"end_date={end_date}")
+
+        # 終了日の2ページ目を取得
+        response = self.client.get(
+            reverse("log_list"),
+            {
+                "end_date": end_date,
+                "page": 2
+            }
+        )
+
+        logs = response.context["logs"]
+
+        self.assertEqual(len(logs), 10)
+
+    def test_multiple_filters_are_preserved_on_second_page(self):
+        start_date = (
+            timezone.localdate() - timedelta(days=1)
+        ).isoformat()
+
+        end_date = (
+            timezone.localdate() + timedelta(days=1)
+        ).isoformat()
+
+        filters = {
+            "q": "Database",
+            "level": "ERROR",
+            "category": "DATABASE",
+            "start_date": start_date,
+            "end_date": end_date,
+        }
+
+        # 複数条件で検索した1ページ目を取得
+        response = self.client.get(
+            reverse("log_list"),
+            filters
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        # 2ページ目へのリンクにすべての条件があるか確認
+        self.assertContains(response, "q=Database")
+        self.assertContains(response, "level=ERROR")
+        self.assertContains(response, "category=DATABASE")
+        self.assertContains(response, f"start_date={start_date}")
+        self.assertContains(response, f"end_date={end_date}")
+
+        # 複数条件で検索した2ページ目を取得
+        response = self.client.get(
+            reverse("log_list"),
+            {
+                **filters,
+                "page": 2
+            }
+        )
+
+        logs = response.context["logs"]
+
+        self.assertEqual(len(logs), 5)
+
+        for log in logs:
+            self.assertIn("Database", log.message)
+            self.assertEqual(log.level, "ERROR")
+            self.assertEqual(log.category, "DATABASE")

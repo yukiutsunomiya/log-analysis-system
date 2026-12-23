@@ -1,65 +1,130 @@
 
-<!DOCTYPE html>
-<html lang="ja">
-<head>
-    <meta charset="UTF-8">
-    <title>ログ詳細</title>
+{% extends "logs/base.html" %}
 
-    <style>
-        .INFO {
-            color: blue;
-        }
+{% block title %}ログ詳細{% endblock %}
 
-        .WARNING {
-            color: orange;
-        }
+{% block content %}
 
-        .ERROR {
-            color: red;
-        }
-    </style>
-</head>
-<body>
-    <h1>ログ詳細</h1>
+<div class="container-fluid">
 
-    <table border="1">
-        <tr>
-            <th>ID</th>
-            <td>{{ log.id }}</td>
-        </tr>
+    <!-- ページタイトル -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
 
-        <tr>
-            <th>ログレベル</th>
-            <td class="{{ log.level }}">
-                {{ log.level }}
-            </td>
-        </tr>
+        <div>
+            <h1 class="h3 fw-bold mb-2">ログ詳細</h1>
+            <p class="text-secondary mb-0">
+                ログID：{{ log.id }}
+            </p>
+        </div>
 
-        <tr>
-            <th>メッセージ</th>
-            <td>{{ log.message }}</td>
-        </tr>
+        <a href="{% url 'log_list' %}"
+           class="btn btn-outline-secondary mt-2 mt-md-0">
+            ログ一覧に戻る
+        </a>
 
-        <tr>
-            <th>登録日時</th>
-            <td>{{ log.created_at }}</td>
-        </tr>
-    </table>
+    </div>
 
-    <br>
+    <!-- ログ情報 -->
+    <div class="card mb-4">
 
-    <a href="{% url 'log_list' %}">
-        ログ一覧に戻る
-    </a>
-    <br><br>
+        <div class="card-header">
+            <h2 class="h5 fw-semibold mb-0">ログ情報</h2>
+        </div>
 
-    <a href="{% url 'log_edit' log.pk %}">
-        このログを編集
-    </a>
-    <br><br>
-    <a href="{% url 'log_delete' log.pk %}">
-        このログを削除
-    </a>
-</body>
-</html>
+        <div class="card-body">
 
+            <div class="table-responsive">
+
+                <table class="table table-bordered align-middle mb-0">
+
+                    <tbody>
+
+                        <tr>
+                            <th class="table-light" style="width: 25%;">
+                                ID
+                            </th>
+                            <td>{{ log.id }}</td>
+                        </tr>
+
+                        <tr>
+                            <th class="table-light">
+                                ログレベル
+                            </th>
+                            <td>
+                                {% if log.level == "INFO" %}
+                                    <span class="badge text-bg-primary">INFO</span>
+                                {% elif log.level == "WARNING" %}
+                                    <span class="badge text-bg-warning">WARNING</span>
+                                {% elif log.level == "ERROR" %}
+                                    <span class="badge text-bg-danger">ERROR</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+
+                        <tr>
+                            <th class="table-light">
+                                カテゴリ
+                            </th>
+                            <td>
+                                {{ log.get_category_display }}
+                            </td>
+                        </tr>
+
+                        <tr>
+                            <th class="table-light">
+                                登録日時
+                            </th>
+                            <td>
+                                {{ log.created_at|date:"Y-m-d H:i:s" }}
+                            </td>
+                        </tr>
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        </div>
+
+    </div>
+
+    <!-- ログメッセージ -->
+    <div class="card mb-4">
+
+        <div class="card-header">
+            <h2 class="h5 fw-semibold mb-0">ログメッセージ</h2>
+        </div>
+
+        <div class="card-body">
+
+            <div class="bg-light rounded p-3 text-break"
+                 style="white-space: pre-wrap;">{{ log.message }}</div>
+
+        </div>
+
+    </div>
+
+    <!-- 操作ボタン -->
+    <div class="d-flex flex-wrap gap-2">
+
+        <a href="{% url 'log_edit' log.pk %}"
+           class="btn btn-primary">
+            このログを編集
+        </a>
+
+        <a href="{% url 'log_delete' log.pk %}"
+           class="btn btn-outline-danger">
+            このログを削除
+        </a>
+
+        <a href="{% url 'log_list' %}"
+           class="btn btn-outline-secondary">
+            ログ一覧に戻る
+        </a>
+
+    </div>
+
+</div>
+
+{% endblock %}

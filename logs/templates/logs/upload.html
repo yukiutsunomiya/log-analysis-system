@@ -1,25 +1,102 @@
-<!DOCTYPE html>
-<html lang="ja">
-<head>
-    <meta charset="UTF-8">
-    <title>ログアップロード</title>
-</head>
-<body>
-    <h1>ログファイルアップロード</h1>
-    <p>
-        <a href="{% url 'log_upload_list' %}">
-            アップロード履歴を見る
-        </a>
-    </p>
-    <form method="post" enctype="multipart/form-data">
-        {% csrf_token %}
 
-        {{ form.as_p }}
+{% extends "logs/base.html" %}
 
-        <button type="submit">アップロード</button>
-    </form>
-    <p>
-        <a href="{% url 'log_list' %}">ログ一覧に戻る</a>
-    </p>
-</body>
-</html>
+{% block title %}ログアップロード{% endblock %}
+
+{% block content %}
+
+<div class="row justify-content-center">
+
+    <div class="col-12 col-md-9 col-lg-7">
+
+        <!-- タイトル -->
+        <div class="mb-4">
+            <h1 class="h3 fw-bold mb-2">
+                ログファイルアップロード
+            </h1>
+
+            <p class="text-secondary mb-0">
+                ログファイルを登録して、ログ分析を開始します。
+            </p>
+        </div>
+
+        <!-- アップロードカード -->
+        <div class="card">
+
+            <div class="card-header bg-primary text-white">
+                <i class="bi bi-upload"></i>
+                ログファイルの登録
+            </div>
+
+            <div class="card-body p-4">
+
+                <div class="alert alert-info" role="alert">
+                    アップロードするログファイルを選択してください。
+                </div>
+
+                <form method="post" enctype="multipart/form-data">
+                    {% csrf_token %}
+
+                    {% if form.non_field_errors %}
+                        <div class="alert alert-danger">
+                            {{ form.non_field_errors }}
+                        </div>
+                    {% endif %}
+
+                    {% for field in form %}
+                        <div class="mb-3">
+
+                            <label for="{{ field.id_for_label }}"
+                                   class="form-label fw-semibold">
+                                {{ field.label }}
+                            </label>
+
+                            {{ field }}
+
+                            {% if field.help_text %}
+                                <div class="form-text">
+                                    {{ field.help_text }}
+                                </div>
+                            {% endif %}
+
+                            {% for error in field.errors %}
+                                <div class="text-danger small mt-1">
+                                    {{ error }}
+                                </div>
+                            {% endfor %}
+
+                        </div>
+                    {% endfor %}
+
+                    <div class="d-grid mt-4">
+                        <button type="submit" class="btn btn-primary btn-lg">
+                            <i class="bi bi-upload"></i>
+                            アップロード
+                        </button>
+                    </div>
+
+                </form>
+
+            </div>
+        </div>
+
+        <!-- 関連画面へのリンク -->
+        <div class="d-flex flex-wrap gap-2 mt-4">
+
+            <a href="{% url 'log_upload_list' %}"
+               class="btn btn-outline-primary">
+                アップロード履歴を見る
+            </a>
+
+            <a href="{% url 'log_list' %}"
+               class="btn btn-outline-secondary">
+                ログ一覧に戻る
+            </a>
+
+        </div>
+
+    </div>
+
+</div>
+
+{% endblock %}

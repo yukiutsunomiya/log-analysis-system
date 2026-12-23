@@ -1,29 +1,122 @@
 
-<!DOCTYPE html>
-<html lang="ja">
-<head>
-    <meta charset="UTF-8">
-    <title>ログ削除確認</title>
-</head>
-<body>
-    <h1>ログ削除確認</h1>
+{% extends "logs/base.html" %}
 
-    <p>以下のログを削除してもよろしいですか？</p>
+{% block title %}ログ削除確認{% endblock %}
 
-    <p>ID：{{ log.id }}</p>
-    <p>ログレベル：{{ log.level }}</p>
-    <p>メッセージ：{{ log.message }}</p>
+{% block content %}
 
-    <form method="post">
-        {% csrf_token %}
-        <button type="submit">削除する</button>
-    </form>
+<div class="container-fluid">
 
-    <br>
+    <!-- ページタイトル -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
 
-    <a href="{% url 'log_detail' log.pk %}">
-        キャンセル
-    </a>
-</body>
-</html>
+        <div>
+            <h1 class="h3 fw-bold mb-2">ログ削除確認</h1>
+            <p class="text-secondary mb-0">
+                削除するログの内容を確認してください。
+            </p>
+        </div>
 
+        <a href="{% url 'log_detail' log.pk %}"
+           class="btn btn-outline-secondary mt-2 mt-md-0">
+            詳細画面に戻る
+        </a>
+
+    </div>
+
+    <!-- 削除確認カード -->
+    <div class="card">
+
+        <div class="card-header">
+            <h2 class="h5 fw-semibold mb-0">
+                削除対象のログ情報
+            </h2>
+        </div>
+
+        <div class="card-body">
+
+            <!-- 警告メッセージ -->
+            <div class="alert alert-danger" role="alert">
+                <strong>注意：</strong>
+                このログを削除すると、元に戻すことはできません。
+            </div>
+
+            <!-- ログ情報 -->
+            <div class="table-responsive">
+
+                <table class="table table-bordered align-middle mb-4">
+
+                    <tbody>
+
+                        <tr>
+                            <th class="table-light" style="width: 180px;">
+                                ログID
+                            </th>
+                            <td>{{ log.id }}</td>
+                        </tr>
+
+                        <tr>
+                            <th class="table-light">
+                                ログレベル
+                            </th>
+                            <td>{{ log.get_level_display }}</td>
+                        </tr>
+
+                        <tr>
+                            <th class="table-light">
+                                カテゴリ
+                            </th>
+                            <td>{{ log.get_category_display }}</td>
+                        </tr>
+
+                        <tr>
+                            <th class="table-light">
+                                メッセージ
+                            </th>
+                            <td>
+                                <pre class="mb-0 text-wrap">{{ log.message }}</pre>
+                            </td>
+                        </tr>
+
+                        <tr>
+                            <th class="table-light">
+                                登録日時
+                            </th>
+                            <td>
+                                {{ log.created_at|date:"Y-m-d H:i:s" }}
+                            </td>
+                        </tr>
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+            <!-- 操作ボタン -->
+            <form method="post">
+
+                {% csrf_token %}
+
+                <div class="d-flex flex-wrap gap-2">
+
+                    <button type="submit" class="btn btn-danger">
+                        削除する
+                    </button>
+
+                    <a href="{% url 'log_detail' log.pk %}"
+                       class="btn btn-outline-secondary">
+                        キャンセル
+                    </a>
+
+                </div>
+
+            </form>
+
+        </div>
+
+    </div>
+
+</div>
+
+{% endblock %}

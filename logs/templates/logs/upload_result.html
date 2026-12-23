@@ -1,25 +1,118 @@
-<!DOCTYPE html>
-<html lang="ja">
-<head>
-    <meta charset="UTF-8">
-    <title>ログ解析結果</title>
-</head>
-<body>
-    <h1>ログ解析結果</h1>
 
-    <h2>集計結果</h2>
+{% extends "logs/base.html" %}
 
-    <p>総ログ件数：{{ total_count }} 件</p>
-    <p>INFO：{{ info_count }} 件</p>
-    <p>WARNING：{{ warning_count }} 件</p>
-    <p>ERROR：{{ error_count }} 件</p>
+{% block title %}ログ解析結果{% endblock %}
 
-    <h2>ログファイルの内容</h2>
+{% block content %}
 
-    <pre>{{ content }}</pre>
+<div class="container-fluid">
 
-    <a href="{% url 'log_upload' %}">別のファイルをアップロード</a>
-    <br>
-    <a href="{% url 'log_list' %}">ログ一覧に戻る</a>
-</body>
-</html>
+    <!-- ページタイトル -->
+    <div class="mb-4">
+        <h1 class="h3 fw-bold mb-2">ログ解析結果</h1>
+        <p class="text-secondary mb-0">
+            アップロードしたログファイルの解析結果です。
+        </p>
+    </div>
+
+    <!-- 集計結果 -->
+    <div class="card mb-4">
+
+        <div class="card-header">
+            <h2 class="h5 fw-semibold mb-0">集計結果</h2>
+        </div>
+
+        <div class="card-body">
+
+            <div class="row g-3">
+
+                <div class="col-12 col-md-6 col-lg-3">
+                    <div class="card bg-light h-100">
+                        <div class="card-body">
+                            <p class="text-secondary mb-1">総ログ件数</p>
+                            <h3 class="fw-bold mb-0">
+                                {{ total_count }}
+                                <small class="fs-6">件</small>
+                            </h3>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-12 col-md-6 col-lg-3">
+                    <div class="card border-success h-100">
+                        <div class="card-body">
+                            <p class="text-success mb-1">INFO</p>
+                            <h3 class="fw-bold text-success mb-0">
+                                {{ info_count }}
+                                <small class="fs-6">件</small>
+                            </h3>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-12 col-md-6 col-lg-3">
+                    <div class="card border-warning h-100">
+                        <div class="card-body">
+                            <p class="text-warning mb-1">WARNING</p>
+                            <h3 class="fw-bold text-warning mb-0">
+                                {{ warning_count }}
+                                <small class="fs-6">件</small>
+                            </h3>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-12 col-md-6 col-lg-3">
+                    <div class="card border-danger h-100">
+                        <div class="card-body">
+                            <p class="text-danger mb-1">ERROR</p>
+                            <h3 class="fw-bold text-danger mb-0">
+                                {{ error_count }}
+                                <small class="fs-6">件</small>
+                            </h3>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+    <!-- ログファイルの内容 -->
+    <div class="card mb-4">
+
+        <div class="card-header">
+            <h2 class="h5 fw-semibold mb-0">
+                ログファイルの内容
+            </h2>
+        </div>
+
+        <div class="card-body">
+
+            <pre class="bg-light border rounded p-3 mb-0"
+                 style="max-height: 500px; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere;">{{ content }}</pre>
+
+        </div>
+
+    </div>
+
+    <!-- 操作ボタン -->
+    <div class="d-flex flex-wrap gap-2">
+
+        <a href="{% url 'log_upload' %}"
+           class="btn btn-primary">
+            別のファイルをアップロード
+        </a>
+
+        <a href="{% url 'log_list' %}"
+           class="btn btn-outline-secondary">
+            ログ一覧に戻る
+        </a>
+
+    </div>
+
+</div>
+
+{% endblock %}

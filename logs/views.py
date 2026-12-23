@@ -1,13 +1,21 @@
+import csv
 import hashlib
+import logging
 
 from django.shortcuts import render, redirect, get_object_or_404
 from django.core.paginator import Paginator
 from django.db import transaction, IntegrityError
+from django.http import HttpResponse
 from .models import Log, LogUpload
 from .forms import LogUploadForm, LogEditForm
-from .services import parse_log_content
+from .services import parse_log_content, classify_log_message
 from django.db.models import Count
 from django.db.models.functions import TruncDate, TruncHour
+from django.utils import timezone
+from datetime import date, timedelta
+
+
+logger = logging.getLogger(__name__)
 
 
 def log_list(request):
@@ -15,6 +23,7 @@ def log_list(request):
     keyword = request.GET.get("q", "").strip()
     start_date = request.GET.get("start_date")
     end_date = request.GET.get("end_date")
+    category = request.GET.get("category", "")
 
     all_logs = Log.objects.all()
 
@@ -23,19 +32,60 @@ def log_list(request):
     warning_count = all_logs.filter(level="WARNING").count()
     error_count = all_logs.filter(level="ERROR").count()
 
+    # 直近1時間のERRORログを取得
+    one_hour_ago = timezone.now() - timedelta(hours=1)
+
+    recent_error_count = Log.objects.filter(
+        level="ERROR",
+        created_at__gte=one_hour_ago
+    ).count()
+
+    # ERRORログの急増を検知
+    error_threshold = 10
+
+    is_error_detected = recent_error_count >= error_threshold
+
+    # 日付別のログ件数を集計
+    daily_logs = (
+        all_logs
+        .annotate(date=TruncDate("created_at"))
+        .values("date")
+        .annotate(total=Count("id"))
+        .order_by("date")
+    )
+
+    # カテゴリー別のログ件数を集計
+    category_logs = (
+        all_logs
+        .values("category")
+        .annotate(total=Count("id"))
+        .order_by("category")
+    )
+
     logs = all_logs.order_by("-created_at")
 
     if level:
         logs = logs.filter(level=level)
 
+    if category:
+        logs = logs.filter(category=category)
+
     if keyword:
         logs = logs.filter(message__icontains=keyword)
 
     if start_date:
-        logs = logs.filter(created_at__date__gte=start_date)
+        try:
+            start_date = date.fromisoformat(start_date)
+            logs = logs.filter(created_at__date__gte=start_date)
+        except ValueError:
+            pass
 
     if end_date:
-        logs = logs.filter(created_at__date__lte=end_date)
+        try:
+            end_date = date.fromisoformat(end_date)
+            logs = logs.filter(created_at__date__lte=end_date)
+        except ValueError:
+            pass
 
     paginator = Paginator(logs, 20)
 
@@ -46,6 +96,8 @@ def log_list(request):
         "logs": page_obj,
         "page_obj": page_obj,
         "selected_level": level,
+        "selected_category": category,
+        "category_choices": Log.CATEGORY_CHOICES,
         "keyword": keyword,
         "start_date": start_date,
         "end_date": end_date,
@@ -53,7 +105,87 @@ def log_list(request):
         "info_count": info_count,
         "warning_count": warning_count,
         "error_count": error_count,
+        "daily_logs": daily_logs,
+        "category_logs": category_logs,
+        "recent_error_count": recent_error_count,
+        "error_threshold": error_threshold,
+        "is_error_detected": is_error_detected,
     })
+
+def log_export_csv(request):
+    # 検索条件を取得
+    level = request.GET.get("level")
+    keyword = request.GET.get("q", "").strip()
+    start_date = request.GET.get("start_date")
+    end_date = request.GET.get("end_date")
+    category = request.GET.get("category", "")
+
+    # ログを取得
+    logs = Log.objects.all().order_by("-created_at")
+
+    # ログレベルで絞り込み
+    if level:
+        logs = logs.filter(level=level)
+
+    # カテゴリーで絞り込み
+    if category:
+        logs = logs.filter(category=category)
+
+    # キーワードで絞り込み
+    if keyword:
+        logs = logs.filter(message__icontains=keyword)
+
+    # 開始日で絞り込み
+    if start_date:
+        try:
+            start_date = date.fromisoformat(start_date)
+            logs = logs.filter(created_at__date__gte=start_date)
+        except ValueError:
+            pass
+
+    # 終了日で絞り込み
+    if end_date:
+        try:
+            end_date = date.fromisoformat(end_date)
+            logs = logs.filter(created_at__date__lte=end_date)
+        except ValueError:
+            pass
+
+    # CSVレスポンスを作成
+    response = HttpResponse(
+        content_type="text/csv; charset=utf-8"
+    )
+
+    response["Content-Disposition"] = (
+        'attachment; filename="logs.csv"'
+    )
+
+    # Excelで文字化けしにくいようにBOMを追加
+    response.write("\ufeff")
+
+    # CSVライターを作成
+    writer = csv.writer(response)
+
+    # ヘッダーを出力
+    writer.writerow([
+        "ID",
+        "ログレベル",
+        "カテゴリー",
+        "メッセージ",
+        "登録日時"
+    ])
+
+    # ログデータを出力
+    for log in logs:
+        writer.writerow([
+            log.id,
+            log.level,
+            log.get_category_display(),
+            log.message,
+            log.created_at.strftime("%Y-%m-%d %H:%M:%S")
+        ])
+
+    return response
 
 def log_error_list(request):
     # ERRORログだけを取得
@@ -69,6 +201,49 @@ def log_error_list(request):
     # ERRORログの件数
     total_count = logs.count()
 
+    # ERRORログのメッセージ別集計
+    error_message_counts = (
+        logs.order_by()
+        .values("message")
+        .annotate(count=Count("id"))
+        .order_by("-count", "message")
+    )
+
+    # 日付別ERRORログ件数を集計
+    daily_error_counts = (
+        logs.order_by()
+        .annotate(date=TruncDate("created_at"))
+        .values("date")
+        .annotate(count=Count("id"))
+        .order_by("date")
+    )
+
+    # グラフ用データを作成
+    daily_error_counts = list(daily_error_counts)
+
+    daily_error_labels = [
+        item["date"].strftime("%Y-%m-%d")
+        for item in daily_error_counts
+    ]
+
+    daily_error_data = [
+        item["count"]
+        for item in daily_error_counts
+    ]
+
+    # グラフ用データを作成
+    error_message_counts = list(error_message_counts)
+
+    error_labels = [
+        item["message"]
+        for item in error_message_counts
+    ]
+
+    error_data = [
+        item["count"]
+        for item in error_message_counts
+    ]
+
     # ページネーション（1ページ20件）
     paginator = Paginator(logs, 20)
 
@@ -83,6 +258,11 @@ def log_error_list(request):
         "page_obj": page_obj,
         "keyword": keyword,
         "total_count": total_count,
+        "error_message_counts": error_message_counts,
+        "error_labels": error_labels,
+        "error_data": error_data,
+        "daily_error_labels": daily_error_labels,
+        "daily_error_data": daily_error_data,
     })
 
 def log_detail(request, pk):
@@ -128,13 +308,54 @@ def log_upload(request):
         if form.is_valid():
             uploaded_file = form.cleaned_data["file"]
 
-            file_content = uploaded_file.read()
+            try:
+                # ファイルを読み込む
+                file_content = uploaded_file.read()
 
-            file_hash = hashlib.sha256(file_content).hexdigest()
+                # ファイルのハッシュ値を計算
+                file_hash = hashlib.sha256(file_content).hexdigest()
 
-            content = file_content.decode("utf-8")
+                # UTF-8に変換
+                content = file_content.decode("utf-8")
 
-            parsed_logs = parse_log_content(content)
+                # ログを解析
+                parsed_logs = parse_log_content(content)
+
+            except UnicodeDecodeError:
+                logger.exception("ログファイルの文字コード変換に失敗しました")
+
+                form.add_error(
+                    "file",
+                    "ファイルの文字コードがUTF-8ではありません。"
+                )
+
+                return render(request, "logs/upload.html", {
+                    "form": form,
+                })
+
+            except OSError:
+                logger.exception("ログファイルの読み込みに失敗しました")
+
+                form.add_error(
+                    "file",
+                    "ログファイルの読み込みに失敗しました。"
+                )
+
+                return render(request, "logs/upload.html", {
+                    "form": form,
+                })
+
+            except Exception:
+                logger.exception("ログファイルの解析中に予期しないエラーが発生しました")
+
+                form.add_error(
+                    "file",
+                    "ログファイルの処理中にエラーが発生しました。"
+                )
+
+                return render(request, "logs/upload.html", {
+                    "form": form,
+                })
 
             if not parsed_logs:
                 form.add_error(
@@ -153,10 +374,13 @@ def log_upload(request):
             try:
                 with transaction.atomic():
 
+                    # ファイル名を安全な形式に正規化
+                    file_name = uploaded_file.name.replace("\\", "/").rsplit("/", 1)[-1]
+
                     # アップロード履歴を保存
                     upload = LogUpload.objects.create(
                         file_hash=file_hash,
-                        file_name=uploaded_file.name
+                        file_name=file_name
                     )
 
                     # ログデータを作成
@@ -173,9 +397,13 @@ def log_upload(request):
                         elif level == "ERROR":
                             error_count += 1
 
+                        # ログメッセージからカテゴリーを自動判定
+                        category = classify_log_message(line)
+
                         logs_to_create.append(
                             Log(
                                 level=level,
+                                category=category,
                                 message=line,
                                 upload=upload
                             )
@@ -185,6 +413,8 @@ def log_upload(request):
                     Log.objects.bulk_create(logs_to_create)
 
             except IntegrityError:
+                logger.exception("ログファイルのデータベース保存に失敗しました")
+
                 form.add_error(
                     "file",
                     "このファイルは既にアップロードされています。"
@@ -263,6 +493,27 @@ def log_upload_detail(request, pk):
         .order_by("hour")
     )
 
+    # カテゴリー別にログ件数を集計
+    category_counts = list(
+        logs.order_by()
+        .values("category")
+        .annotate(count=Count("id"))
+        .order_by("category")
+    )
+
+    # カテゴリー別グラフ用データ
+    category_choices = dict(Log.CATEGORY_CHOICES)
+
+    category_labels = [
+        category_choices.get(item["category"], item["category"])
+        for item in category_counts
+    ]
+
+    category_data = [
+        item["count"]
+        for item in category_counts
+    ]
+
     # 日付別グラフ用データ
     daily_labels = [
         item["date"].strftime("%Y-%m-%d")
@@ -308,4 +559,7 @@ def log_upload_detail(request, pk):
         "daily_data": daily_data,
         "hourly_labels": hourly_labels,
         "hourly_data": hourly_data,
+        "category_counts": category_counts,
+        "category_labels": category_labels,
+        "category_data": category_data,
     })

@@ -1,11 +1,13 @@
+
 from django import forms
 from .models import Log
+import os
 
 
 class LogUploadForm(forms.Form):
     file = forms.FileField(
         label="ログファイル",
-        help_text="ログファイルを選択してください"
+        help_text=".log または .txt 形式のファイルを選択してください"
     )
 
     def clean_file(self):
@@ -25,6 +27,22 @@ class LogUploadForm(forms.Form):
                 "ファイルサイズは5MB以下にしてください。"
             )
 
+        # ファイル名のチェック
+        file_name = os.path.basename(uploaded_file.name)
+
+        if len(file_name) > 255:
+            raise forms.ValidationError(
+                "ファイル名は255文字以内にしてください。"
+            )
+
+        # ファイル形式のチェック
+        extension = os.path.splitext(file_name)[1].lower()
+
+        if extension not in [".log", ".txt"]:
+            raise forms.ValidationError(
+                ".log または .txt 形式のファイルを選択してください。"
+            )
+
         # UTF-8形式のチェック
         try:
             uploaded_file.read().decode("utf-8")
@@ -33,6 +51,7 @@ class LogUploadForm(forms.Form):
                 "UTF-8形式のファイルをアップロードしてください。"
             )
 
+        # 読み込み位置を先頭に戻す
         uploaded_file.seek(0)
 
         return uploaded_file
@@ -42,7 +61,36 @@ class LogEditForm(forms.ModelForm):
     class Meta:
         model = Log
         fields = ["level", "message"]
+
         labels = {
             "level": "ログレベル",
             "message": "メッセージ",
         }
+
+        widgets = {
+            "level": forms.Select(attrs={
+                "class": "form-select",
+            }),
+            "message": forms.Textarea(attrs={
+                "class": "form-control",
+                "rows": 6,
+                "placeholder": "ログメッセージを入力してください",
+            }),
+        }
+
+    def clean_message(self):
+        message = self.cleaned_data["message"]
+
+        # 空白だけの入力を禁止
+        if not message.strip():
+            raise forms.ValidationError(
+                "ログメッセージを入力してください。"
+            )
+
+        # 文字数制限
+        if len(message) > 10000:
+            raise forms.ValidationError(
+                "ログメッセージは10,000文字以内にしてください。"
+            )
+
+        return message

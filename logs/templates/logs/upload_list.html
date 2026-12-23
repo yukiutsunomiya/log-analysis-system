@@ -1,80 +1,217 @@
-<!DOCTYPE html>
-<html lang="ja">
-<head>
-    <meta charset="UTF-8">
-    <title>アップロード履歴</title>
-</head>
-<body>
-    <h1>アップロード履歴</h1>
-    
-    <p>
-        <a href="{% url 'log_error_list' %}">
-            ERRORログ分析
-        </a>
-    </p>
 
-    <p>
-        <a href="{% url 'log_upload' %}">
-            ログアップロードへ戻る
-        </a>
-    </p>
+{% extends "logs/base.html" %}
 
-    <!-- ファイル名検索フォーム -->
-    <form method="get">
-        <input
-            type="text"
-            name="q"
-            value="{{ keyword }}"
-            placeholder="ファイル名を検索"
-        >
-        <button type="submit">検索</button>
-        <p>
-            <a href="{% url 'log_upload_list' %}">クリア</a>
+{% block title %}アップロード履歴{% endblock %}
+
+{% block content %}
+
+<!-- ページタイトル -->
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
+
+    <div>
+        <h1 class="h3 fw-bold mb-2">アップロード履歴</h1>
+        <p class="text-secondary mb-0">
+            登録したログファイルの履歴を確認できます。
         </p>
-        
-    </form>
+    </div>
 
-    {% if uploads %}
-        <table border="1">
-            <thead>
-                <tr>
-                    <th>ファイル名</th>
-                    <th>アップロード日時</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for upload in uploads %}
-                    <tr>
-                        <td>
-                        <a href="{% url 'log_upload_detail' upload.pk %}">
-                            {{ upload.file_name }}
-                        </a>
-                    </td>
-                        <td>{{ upload.uploaded_at|date:"Y-m-d H:i:s" }}</td>
-                    </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+    <a href="{% url 'log_upload' %}" class="btn btn-primary">
+        新規アップロード
+    </a>
 
-        <!-- ページネーション -->
-        <div>
-            {% if page_obj.has_previous %}
-                <a href="?q={{ keyword|urlencode }}&page=1">最初</a>
-                <a href="?q={{ keyword|urlencode }}&page={{ page_obj.previous_page_number }}">前へ</a>
-            {% endif %}
-            <br>
-            <span>
-                {{ page_obj.number }} / {{ page_obj.paginator.num_pages }} ページ
-            </span>
+</div>
 
-            {% if page_obj.has_next %}
-                <a href="?q={{ keyword|urlencode }}&page={{ page_obj.next_page_number }}">次へ</a>
-                <a href="?q={{ keyword|urlencode }}&page={{ page_obj.paginator.num_pages }}">最後</a>
-            {% endif %}
-        </div>
+<!-- 関連画面へのリンク -->
+<div class="mb-4">
+    <a href="{% url 'log_error_list' %}"
+       class="btn btn-outline-danger">
+        ERRORログ分析
+    </a>
+</div>
 
-    {% else %}
-        <p>アップロード履歴はありません。</p>
-    {% endif %}
-</body>
-</html>
+<!-- ファイル名検索 -->
+<div class="card mb-4">
+
+    <div class="card-body">
+
+        <h2 class="h5 fw-semibold mb-3">ファイル名検索</h2>
+
+        <form method="get">
+
+            <div class="row g-3 align-items-end">
+
+                <div class="col-12 col-md-6 col-lg-5">
+
+                    <label for="upload-search" class="form-label">
+                        ファイル名
+                    </label>
+
+                    <input
+                        type="text"
+                        name="q"
+                        id="upload-search"
+                        class="form-control"
+                        value="{{ keyword }}"
+                        placeholder="ファイル名を検索"
+                    >
+
+                </div>
+
+                <div class="col-auto">
+
+                    <button type="submit" class="btn btn-primary">
+                        検索
+                    </button>
+
+                    <a href="{% url 'log_upload_list' %}"
+                       class="btn btn-outline-secondary">
+                        クリア
+                    </a>
+
+                </div>
+
+            </div>
+
+        </form>
+
+    </div>
+
+</div>
+
+<!-- アップロード履歴一覧 -->
+<div class="card">
+
+    <div class="card-body">
+
+        <h2 class="h5 fw-semibold mb-3">登録済みファイル</h2>
+
+        {% if uploads %}
+
+            <div class="table-responsive">
+
+                <table class="table table-striped table-hover align-middle mb-0">
+
+                    <thead class="table-light">
+                        <tr>
+                            <th>ファイル名</th>
+                            <th>アップロード日時</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+
+                        {% for upload in uploads %}
+
+                            <tr>
+
+                                <td class="text-break">
+                                    {{ upload.file_name }}
+                                </td>
+
+                                <td class="text-nowrap">
+                                    {{ upload.uploaded_at|date:"Y-m-d H:i:s" }}
+                                </td>
+
+                                <td>
+                                    <a
+                                        href="{% url 'log_upload_detail' upload.pk %}"
+                                        class="btn btn-sm btn-outline-primary"
+                                    >
+                                        詳細
+                                    </a>
+                                </td>
+
+                            </tr>
+
+                        {% endfor %}
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+            <!-- ページネーション -->
+            <div class="d-flex flex-column flex-md-row
+                        justify-content-between align-items-center
+                        gap-3 mt-4">
+
+                <p class="text-secondary mb-0">
+                    {{ page_obj.number }} /
+                    {{ page_obj.paginator.num_pages }} ページ
+                </p>
+
+                <nav aria-label="アップロード履歴ページ">
+
+                    <ul class="pagination mb-0">
+
+                        {% if page_obj.has_previous %}
+
+                            <li class="page-item">
+                                <a
+                                    class="page-link"
+                                    href="?q={{ keyword|urlencode }}&amp;page=1"
+                                >
+                                    最初
+                                </a>
+                            </li>
+
+                            <li class="page-item">
+                                <a
+                                    class="page-link"
+                                    href="?q={{ keyword|urlencode }}&amp;page={{ page_obj.previous_page_number }}"
+                                >
+                                    前へ
+                                </a>
+                            </li>
+
+                        {% endif %}
+
+                        <li class="page-item active">
+                            <span class="page-link">
+                                {{ page_obj.number }}
+                            </span>
+                        </li>
+
+                        {% if page_obj.has_next %}
+
+                            <li class="page-item">
+                                <a
+                                    class="page-link"
+                                    href="?q={{ keyword|urlencode }}&amp;page={{ page_obj.next_page_number }}"
+                                >
+                                    次へ
+                                </a>
+                            </li>
+
+                            <li class="page-item">
+                                <a
+                                    class="page-link"
+                                    href="?q={{ keyword|urlencode }}&amp;page={{ page_obj.paginator.num_pages }}"
+                                >
+                                    最後
+                                </a>
+                            </li>
+
+                        {% endif %}
+
+                    </ul>
+
+                </nav>
+
+            </div>
+
+        {% else %}
+
+            <div class="alert alert-info mb-0">
+                アップロード履歴はありません。
+            </div>
+
+        {% endif %}
+
+    </div>
+
+</div>
+
+{% endblock %}
