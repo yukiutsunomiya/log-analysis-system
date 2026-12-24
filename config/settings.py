@@ -148,10 +148,12 @@ LOGGING = {
     "handlers": {
         "file": {
             "level": "ERROR",
-            "class": "logging.FileHandler",
+            "class": "logging.handlers.RotatingFileHandler",
             "filename": LOG_DIR / "django.log",
             "formatter": "verbose",
             "encoding": "utf-8",
+            "maxBytes": 5 * 1024 * 1024,
+            "backupCount": 5,
         },
     },
 
