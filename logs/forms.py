@@ -1,6 +1,7 @@
 
 from django import forms
 from .models import Log
+from .services import decode_log_content
 import os
 
 
@@ -28,7 +29,9 @@ class LogUploadForm(forms.Form):
             )
 
         # ファイル名のチェック
-        file_name = os.path.basename(uploaded_file.name)
+        file_name = os.path.basename(
+            uploaded_file.name.replace("\\", "/")
+        )
 
         if len(file_name) > 255:
             raise forms.ValidationError(
@@ -43,12 +46,12 @@ class LogUploadForm(forms.Form):
                 ".log または .txt 形式のファイルを選択してください。"
             )
 
-        # UTF-8形式のチェック
+        # 文字コードのチェック
         try:
-            uploaded_file.read().decode("utf-8")
-        except UnicodeDecodeError:
+            decode_log_content(uploaded_file.read())
+        except (UnicodeDecodeError, ValueError):
             raise forms.ValidationError(
-                "UTF-8形式のファイルをアップロードしてください。"
+                "対応していない文字コードです。UTF-8またはShift_JIS形式のファイルをアップロードしてください。"
             )
 
         # 読み込み位置を先頭に戻す

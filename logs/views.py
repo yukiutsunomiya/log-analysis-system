@@ -8,7 +8,7 @@ from django.db import transaction, IntegrityError
 from django.http import HttpResponse
 from .models import Log, LogUpload
 from .forms import LogUploadForm, LogEditForm
-from .services import parse_log_content, classify_log_message
+from .services import parse_log_content, classify_log_message, decode_log_content
 from django.db.models import Count
 from django.db.models.functions import TruncDate, TruncHour
 from django.utils import timezone
@@ -315,13 +315,13 @@ def log_upload(request):
                 # ファイルのハッシュ値を計算
                 file_hash = hashlib.sha256(file_content).hexdigest()
 
-                # UTF-8に変換
-                content = file_content.decode("utf-8")
+                # 文字コードを判定して文字列に変換
+                content = decode_log_content(file_content)
 
                 # ログを解析
                 parsed_logs = parse_log_content(content)
 
-            except UnicodeDecodeError:
+            except (UnicodeDecodeError, ValueError):
                 logger.exception("ログファイルの文字コード変換に失敗しました")
 
                 form.add_error(

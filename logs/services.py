@@ -1,3 +1,22 @@
+def decode_log_content(file_content):
+    """
+    ログファイルの文字コードを判定して文字列に変換する
+    """
+
+    # 対応する文字コード
+    encodings = ["utf-8-sig", "cp932"]
+
+    for encoding in encodings:
+        try:
+            return file_content.decode(encoding)
+
+        except UnicodeDecodeError:
+            continue
+
+    raise ValueError(
+        "対応していない文字コードです。UTF-8またはShift_JIS形式でアップロードしてください。"
+    )
+
 def parse_log_content(content):
     parsed_logs = []
 

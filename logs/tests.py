@@ -6,7 +6,11 @@ from django.urls import reverse
 from django.utils import timezone
 from datetime import timedelta
 from .models import Log, LogUpload
-from .services import parse_log_content, classify_log_message
+from .services import (
+    parse_log_content,
+    classify_log_message,
+    decode_log_content,
+)
 from django.core.files.uploadedfile import SimpleUploadedFile
 from .forms import LogUploadForm, LogEditForm
 
@@ -324,6 +328,54 @@ class LogViewTests(TestCase):
             Log.objects.filter(level="ERROR").count(),
             1
         )
+
+    def test_log_upload_cp932(self):
+        file_content = (
+            "2026-12-24 10:00:00 INFO アプリケーションが起動しました\n"
+        ).encode("cp932")
+
+        uploaded_file = SimpleUploadedFile(
+            "cp932.log",
+            file_content,
+            content_type="text/plain"
+        )
+
+        response = self.client.post(
+            reverse("log_upload"),
+            {"file": uploaded_file}
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        self.assertTrue(
+            Log.objects.filter(
+                message__contains="アプリケーションが起動しました"
+            ).exists()
+        )
+
+    def test_log_upload_utf8_bom(self):
+        file_content = (
+            "2026-12-24 10:00:00 INFO アプリケーションが起動しました\n"
+        ).encode("utf-8-sig")
+
+        uploaded_file = SimpleUploadedFile(
+            "bom.log",
+            file_content,
+            content_type="text/plain"
+        )
+
+        response = self.client.post(
+            reverse("log_upload"),
+            {"file": uploaded_file}
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        self.assertTrue(
+            Log.objects.filter(
+                message__contains="アプリケーションが起動しました"
+            ).exists()
+        )        
 
     def test_log_upload_without_valid_logs(self):
         from django.core.files.uploadedfile import SimpleUploadedFile
@@ -1190,7 +1242,7 @@ class LogUploadFormTests(TestCase):
     def test_invalid_encoding_file_is_invalid(self):
         uploaded_file = SimpleUploadedFile(
             "invalid.log",
-            b"\xff\xfe\xfa",
+            b"\x81",
             content_type="text/plain"
         )
 
@@ -1201,6 +1253,34 @@ class LogUploadFormTests(TestCase):
 
         self.assertFalse(form.is_valid())
         self.assertIn("file", form.errors)
+
+    def test_utf8_bom_file_is_valid(self):
+        uploaded_file = SimpleUploadedFile(
+            "bom.log",
+            "アプリケーションが起動しました".encode("utf-8-sig"),
+            content_type="text/plain"
+        )
+
+        form = LogUploadForm(
+            data={},
+            files={"file": uploaded_file}
+        )
+
+        self.assertTrue(form.is_valid())
+
+    def test_cp932_file_is_valid(self):
+        uploaded_file = SimpleUploadedFile(
+            "cp932.log",
+            "アプリケーションが起動しました".encode("cp932"),
+            content_type="text/plain"
+        )
+
+        form = LogUploadForm(
+            data={},
+            files={"file": uploaded_file}
+        )
+
+        self.assertTrue(form.is_valid())
 
     def test_large_file_is_invalid(self):
         uploaded_file = SimpleUploadedFile(
@@ -1244,6 +1324,37 @@ class LogUploadFormTests(TestCase):
 
         self.assertFalse(form.is_valid())
         self.assertIn("file", form.errors)
+
+
+class DecodeLogContentTests(TestCase):
+
+    def test_utf8_encoding(self):
+        content = "Application started".encode("utf-8")
+
+        result = decode_log_content(content)
+
+        self.assertEqual(result, "Application started")
+
+    def test_utf8_bom_encoding(self):
+        content = "Application started".encode("utf-8-sig")
+
+        result = decode_log_content(content)
+
+        self.assertEqual(result, "Application started")
+
+    def test_cp932_encoding(self):
+        original_text = "アプリケーションが起動しました"
+        content = original_text.encode("cp932")
+
+        result = decode_log_content(content)
+
+        self.assertEqual(result, original_text)
+
+    def test_invalid_encoding(self):
+        content = b"\x81"
+
+        with self.assertRaises(ValueError):
+            decode_log_content(content)
 
 
 class LogCategoryTests(TestCase):
