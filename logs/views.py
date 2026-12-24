@@ -2,22 +2,26 @@ import csv
 import hashlib
 import logging
 
-from django.shortcuts import render, redirect, get_object_or_404
+from datetime import date, timedelta
+
+from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db import transaction, IntegrityError
-from django.http import HttpResponse
-from .models import Log, LogUpload
-from .forms import LogUploadForm, LogEditForm
-from .services import parse_log_content, classify_log_message, decode_log_content
 from django.db.models import Count
 from django.db.models.functions import TruncDate, TruncHour
+from django.http import HttpResponse
+from django.shortcuts import render, redirect, get_object_or_404
 from django.utils import timezone
-from datetime import date, timedelta
+
+from .forms import LogUploadForm, LogEditForm
+from .models import Log, LogUpload
+from .services import parse_log_content, classify_log_message, decode_log_content
 
 
 logger = logging.getLogger(__name__)
 
 
+@login_required
 def log_list(request):
     level = request.GET.get("level")
     keyword = request.GET.get("q", "").strip()
@@ -112,6 +116,7 @@ def log_list(request):
         "is_error_detected": is_error_detected,
     })
 
+@login_required
 def log_export_csv(request):
     # 検索条件を取得
     level = request.GET.get("level")
@@ -187,6 +192,7 @@ def log_export_csv(request):
 
     return response
 
+@login_required
 def log_error_list(request):
     # ERRORログだけを取得
     logs = Log.objects.filter(level="ERROR").order_by("-created_at")
@@ -265,6 +271,7 @@ def log_error_list(request):
         "daily_error_data": daily_error_data,
     })
 
+@login_required
 def log_detail(request, pk):
     log = get_object_or_404(Log, pk=pk)
 
@@ -272,6 +279,7 @@ def log_detail(request, pk):
         "log": log,
     })
 
+@login_required
 def log_delete(request, pk):
     log = get_object_or_404(Log, pk=pk)
 
@@ -283,6 +291,7 @@ def log_delete(request, pk):
         "log": log,
     })
 
+@login_required
 def log_edit(request, pk):
     log = get_object_or_404(Log, pk=pk)
 
@@ -301,6 +310,7 @@ def log_edit(request, pk):
         "log": log,
     })
 
+@login_required
 def log_upload(request):
     if request.method == "POST":
         form = LogUploadForm(request.POST, request.FILES)
@@ -439,7 +449,8 @@ def log_upload(request):
     return render(request, "logs/upload.html", {
         "form": form,
     })
-    
+
+@login_required 
 def log_upload_list(request):
     # 検索キーワードを取得
     keyword = request.GET.get("q", "")
@@ -462,6 +473,7 @@ def log_upload_list(request):
         "keyword": keyword,
     })
 
+@login_required
 def log_upload_detail(request, pk):
     # アップロード履歴を取得
     upload = get_object_or_404(LogUpload, pk=pk)

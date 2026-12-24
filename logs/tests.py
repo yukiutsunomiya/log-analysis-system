@@ -3,6 +3,7 @@ import io
 
 from django.test import TestCase
 from django.urls import reverse
+from django.contrib.auth.models import User
 from django.utils import timezone
 from datetime import timedelta
 from .models import Log, LogUpload
@@ -18,6 +19,16 @@ from .forms import LogUploadForm, LogEditForm
 class LogViewTests(TestCase):
 
     def setUp(self):
+        # テスト用ユーザーを作成
+        self.user = User.objects.create_user(
+            username="testuser",
+            password="testpassword123"
+        )
+
+        # テストユーザーでログイン
+        self.client.force_login(self.user)
+
+        # テスト用ログを作成
         self.log = Log.objects.create(
             level="INFO",
             message="Application started"
@@ -1438,6 +1449,15 @@ class LogEditFormTests(TestCase):
 class LogCategoryFilterTests(TestCase):
 
     def setUp(self):
+        # テスト用ユーザーを作成
+        self.user = User.objects.create_user(
+            username="testuser",
+            password="testpassword123"
+        )
+
+        # テストクライアントをログイン状態にする
+        self.client.force_login(self.user)
+
         # データベースカテゴリー
         self.database_log = Log.objects.create(
             level="ERROR",
@@ -1609,6 +1629,12 @@ class LogCategoryFilterTests(TestCase):
 class LogPaginationTests(TestCase):
 
     def setUp(self):
+        self.user = User.objects.create_user(
+            username="testuser",
+            password="testpassword123"
+        )
+        self.client.force_login(self.user)
+ 
         # DATABASE・ERRORのログを25件作成
         for i in range(25):
             Log.objects.create(
@@ -1835,3 +1861,54 @@ class LogPaginationTests(TestCase):
             self.assertIn("Database", log.message)
             self.assertEqual(log.level, "ERROR")
             self.assertEqual(log.category, "DATABASE")
+
+
+class AuthenticationTests(TestCase):
+
+    def test_anonymous_user_is_redirected_from_log_list(self):
+        # 未ログイン状態でログ一覧にアクセス
+        response = self.client.get(reverse("log_list"))
+
+        # ログイン画面にリダイレクトされることを確認
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("login"), response.url)
+
+    def test_logged_in_user_can_access_log_list(self):
+        # テスト用ユーザーを作成
+        user = User.objects.create_user(
+            username="auth_test_user",
+            password="testpassword123"
+        )
+
+        # ログイン
+        self.client.force_login(user)
+
+        # ログ一覧にアクセス
+        response = self.client.get(reverse("log_list"))
+
+        # 正常に表示されることを確認
+        self.assertEqual(response.status_code, 200)
+
+    def test_user_is_redirected_after_logout(self):
+        # テスト用ユーザーを作成
+        user = User.objects.create_user(
+            username="auth_test_user",
+            password="testpassword123"
+        )
+
+        # ログイン
+        self.client.force_login(user)
+
+        # ログアウト
+        response = self.client.post(reverse("logout"))
+
+        # ログイン画面にリダイレクトされることを確認
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, "/accounts/login/")
+
+        # ログアウト後にログ一覧へアクセス
+        response = self.client.get(reverse("log_list"))
+
+        # 再びログイン画面にリダイレクトされることを確認
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("login"), response.url)

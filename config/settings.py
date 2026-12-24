@@ -179,3 +179,8 @@ FILE_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
 
 # POSTリクエスト全体のデータサイズ上限（6MB）
 DATA_UPLOAD_MAX_MEMORY_SIZE = 6 * 1024 * 1024
+
+# 認証設定
+LOGIN_URL = '/accounts/login/'
+LOGIN_REDIRECT_URL = '/logs/'
+LOGOUT_REDIRECT_URL = '/accounts/login/'
