@@ -29,7 +29,7 @@ def log_list(request):
     end_date = request.GET.get("end_date")
     category = request.GET.get("category", "")
 
-    all_logs = Log.objects.all()
+    all_logs = Log.objects.filter(user=request.user)
 
     total_count = all_logs.count()
     info_count = all_logs.filter(level="INFO").count()
@@ -39,7 +39,7 @@ def log_list(request):
     # 直近1時間のERRORログを取得
     one_hour_ago = timezone.now() - timedelta(hours=1)
 
-    recent_error_count = Log.objects.filter(
+    recent_error_count = all_logs.filter(
         level="ERROR",
         created_at__gte=one_hour_ago
     ).count()
@@ -125,8 +125,10 @@ def log_export_csv(request):
     end_date = request.GET.get("end_date")
     category = request.GET.get("category", "")
 
-    # ログを取得
-    logs = Log.objects.all().order_by("-created_at")
+    # ログを取得（ログインユーザー本人のログのみ）
+    logs = Log.objects.filter(
+        user=request.user
+    ).order_by("-created_at")
 
     # ログレベルで絞り込み
     if level:
@@ -194,8 +196,11 @@ def log_export_csv(request):
 
 @login_required
 def log_error_list(request):
-    # ERRORログだけを取得
-    logs = Log.objects.filter(level="ERROR").order_by("-created_at")
+    # ログインユーザー本人のERRORログだけを取得
+    logs = Log.objects.filter(
+        user=request.user,
+        level="ERROR"
+    ).order_by("-created_at")
 
     # キーワードを取得
     keyword = request.GET.get("q", "").strip()
@@ -273,7 +278,11 @@ def log_error_list(request):
 
 @login_required
 def log_detail(request, pk):
-    log = get_object_or_404(Log, pk=pk)
+    log = get_object_or_404(
+        Log,
+        pk=pk,
+        user=request.user
+    )
 
     return render(request, "logs/log_detail.html", {
         "log": log,
@@ -281,7 +290,11 @@ def log_detail(request, pk):
 
 @login_required
 def log_delete(request, pk):
-    log = get_object_or_404(Log, pk=pk)
+    log = get_object_or_404(
+        Log,
+        pk=pk,
+        user=request.user
+    )
 
     if request.method == "POST":
         log.delete()
@@ -293,7 +306,11 @@ def log_delete(request, pk):
 
 @login_required
 def log_edit(request, pk):
-    log = get_object_or_404(Log, pk=pk)
+    log = get_object_or_404(
+        Log,
+        pk=pk,
+        user=request.user
+    )
 
     if request.method == "POST":
         form = LogEditForm(request.POST, instance=log)
@@ -389,6 +406,7 @@ def log_upload(request):
 
                     # アップロード履歴を保存
                     upload = LogUpload.objects.create(
+                        user=request.user,
                         file_hash=file_hash,
                         file_name=file_name
                     )
@@ -412,6 +430,7 @@ def log_upload(request):
 
                         logs_to_create.append(
                             Log(
+                                user=request.user,
                                 level=level,
                                 category=category,
                                 message=line,
@@ -456,7 +475,9 @@ def log_upload_list(request):
     keyword = request.GET.get("q", "")
 
     # アップロード履歴を取得
-    uploads = LogUpload.objects.all().order_by("-uploaded_at")
+    uploads = LogUpload.objects.filter(
+        user=request.user
+    ).order_by("-uploaded_at")
 
     # ファイル名で検索
     if keyword:
@@ -476,10 +497,16 @@ def log_upload_list(request):
 @login_required
 def log_upload_detail(request, pk):
     # アップロード履歴を取得
-    upload = get_object_or_404(LogUpload, pk=pk)
+    upload = get_object_or_404(
+        LogUpload,
+        pk=pk,
+        user=request.user
+    )
 
     # アップロード履歴に紐づくログを取得
-    logs = upload.logs.all().order_by("-created_at")
+    logs = upload.logs.filter(
+        user=request.user
+    ).order_by("-created_at")
 
     # ログ件数を集計
     total_count = logs.count()

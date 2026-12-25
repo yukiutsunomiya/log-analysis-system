@@ -1,4 +1,6 @@
+from django.conf import settings
 from django.db import models
+
 
 # Create your models here.
 class Log(models.Model):
@@ -15,6 +17,12 @@ class Log(models.Model):
         ("FILE", "ファイル"),
         ("OTHER", "その他"),
     ]
+
+    # ログの所有ユーザー
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE
+    )
 
     level = models.CharField(
         max_length=10,
@@ -45,9 +53,14 @@ class Log(models.Model):
 
 
 class LogUpload(models.Model):
+    # アップロードしたユーザー
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE
+    )
+
     file_hash = models.CharField(
-        max_length=64,
-        unique=True
+        max_length=64
     )
 
     file_name = models.CharField(
@@ -61,3 +74,11 @@ class LogUpload(models.Model):
 
     def __str__(self):
         return self.file_name
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "file_hash"],
+                name="unique_user_file_hash"
+            )
+        ]

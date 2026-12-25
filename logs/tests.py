@@ -30,6 +30,7 @@ class LogViewTests(TestCase):
 
         # テスト用ログを作成
         self.log = Log.objects.create(
+            user=self.user,
             level="INFO",
             message="Application started"
         )
@@ -45,6 +46,7 @@ class LogViewTests(TestCase):
         # ERRORログを5件作成
         for i in range(5):
             Log.objects.create(
+                user=self.user,
                 level="ERROR",
                 message=f"Error message {i}"
             )
@@ -69,6 +71,7 @@ class LogViewTests(TestCase):
         # ERRORログを9件作成
         for i in range(9):
             Log.objects.create(
+                user=self.user,
                 level="ERROR",
                 message=f"Error message {i}"
             )
@@ -91,6 +94,7 @@ class LogViewTests(TestCase):
         # ERRORログを10件作成
         for i in range(10):
             Log.objects.create(
+                user=self.user,
                 level="ERROR",
                 message=f"Error message {i}"
             )
@@ -145,8 +149,167 @@ class LogViewTests(TestCase):
             Log.objects.filter(pk=self.log.pk).exists()
         )
 
+    def test_cannot_view_other_users_log(self):
+        # ユーザーBを作成
+        other_user = User.objects.create_user(
+            username="otheruser",
+            password="otherpassword123"
+        )
+
+        # ユーザーBのログを作成
+        other_log = Log.objects.create(
+            user=other_user,
+            level="INFO",
+            message="Other user's private log"
+        )
+
+        # ユーザーAからユーザーBのログ詳細にアクセス
+        response = self.client.get(
+            reverse("log_detail", kwargs={"pk": other_log.pk})
+        )
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_cannot_edit_other_users_log(self):
+        other_user = User.objects.create_user(
+            username="otheruser",
+            password="otherpassword123"
+        )
+
+        other_log = Log.objects.create(
+            user=other_user,
+            level="INFO",
+            message="Other user's private log"
+        )
+
+        response = self.client.post(
+            reverse("log_edit", kwargs={"pk": other_log.pk}),
+            {
+                "level": "ERROR",
+                "message": "Changed by another user",
+            }
+        )
+
+        other_log.refresh_from_db()
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(other_log.level, "INFO")
+        self.assertEqual(
+            other_log.message,
+            "Other user's private log"
+        )
+
+    def test_cannot_delete_other_users_log(self):
+        other_user = User.objects.create_user(
+            username="otheruser",
+            password="otherpassword123"
+        )
+
+        other_log = Log.objects.create(
+            user=other_user,
+            level="INFO",
+            message="Other user's private log"
+        )
+
+        response = self.client.post(
+            reverse("log_delete", kwargs={"pk": other_log.pk})
+        )
+
+        self.assertEqual(response.status_code, 404)
+        self.assertTrue(
+            Log.objects.filter(pk=other_log.pk).exists()
+        )
+
+    def test_cannot_view_other_users_upload_detail(self):
+        other_user = User.objects.create_user(
+            username="otheruser",
+            password="otherpassword123"
+        )
+
+        other_upload = LogUpload.objects.create(
+            user=other_user,
+            file_hash="c" * 64,
+            file_name="other_private.log"
+        )
+
+        response = self.client.get(
+            reverse(
+                "log_upload_detail",
+                kwargs={"pk": other_upload.pk}
+            )
+        )
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_other_users_upload_is_not_displayed(self):
+        other_user = User.objects.create_user(
+            username="otheruser",
+            password="otherpassword123"
+        )
+
+        LogUpload.objects.create(
+            user=other_user,
+            file_hash="d" * 64,
+            file_name="other_private.log"
+        )
+
+        response = self.client.get(
+            reverse("log_upload_list")
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "other_private.log")
+
+    def test_csv_does_not_include_other_users_logs(self):
+        other_user = User.objects.create_user(
+            username="otheruser",
+            password="otherpassword123"
+        )
+
+        Log.objects.create(
+            user=other_user,
+            level="ERROR",
+            message="Other user's private CSV log"
+        )
+
+        response = self.client.get(
+            reverse("log_export_csv")
+        )
+
+        content = response.content.decode("utf-8-sig")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn(
+            "Other user's private CSV log",
+            content
+        )
+
+    def test_error_list_does_not_include_other_users_logs(self):
+        other_user = User.objects.create_user(
+            username="otheruser",
+            password="otherpassword123"
+        )
+
+        Log.objects.create(
+            user=other_user,
+            level="ERROR",
+            message="Other user's private error"
+        )
+
+        response = self.client.get(
+            reverse("log_error_list")
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(
+            response,
+            "Other user's private error"
+        )
+
+
     def test_log_filter_by_level(self):
         Log.objects.create(
+            user=self.user,
             level="ERROR",
             message="Database connection failed"
         )
@@ -200,6 +363,7 @@ class LogViewTests(TestCase):
 
     def test_log_search_by_keyword(self):
         Log.objects.create(
+            user=self.user,
             level="ERROR",
             message="Database connection failed"
         )
@@ -268,10 +432,11 @@ class LogViewTests(TestCase):
         self.assertEqual(len(response.context["logs"]), 0)
 
     def test_log_pagination(self):
-        Log.objects.all().delete()
+        Log.objects.filter(user=self.user).delete()
 
         for i in range(25):
             Log.objects.create(
+                user=self.user,
                 level="INFO",
                 message=f"Test log {i}"
             )
@@ -285,10 +450,11 @@ class LogViewTests(TestCase):
         self.assertEqual(response.context["page_obj"].paginator.num_pages, 2)
 
     def test_log_pagination_second_page(self):
-        Log.objects.all().delete()
+        Log.objects.filter(user=self.user).delete()
 
         for i in range(25):
             Log.objects.create(
+                user=self.user,
                 level="INFO",
                 message=f"Test log {i}"
             )
@@ -302,8 +468,6 @@ class LogViewTests(TestCase):
         self.assertEqual(len(response.context["logs"]), 5)
 
     def test_log_upload(self):
-        from django.core.files.uploadedfile import SimpleUploadedFile
-
         file_content = (
             b"2026-12-09 10:00:00 INFO Application started\n"
             b"2026-12-09 10:01:00 WARNING High memory usage\n"
@@ -389,8 +553,6 @@ class LogViewTests(TestCase):
         )        
 
     def test_log_upload_without_valid_logs(self):
-        from django.core.files.uploadedfile import SimpleUploadedFile
-
         uploaded_file = SimpleUploadedFile(
             "invalid.log",
             b"This is an invalid log format",
@@ -613,6 +775,7 @@ class LogViewTests(TestCase):
     
     def test_log_upload_list(self):
         LogUpload.objects.create(
+            user=self.user,
             file_hash="a" * 64,
             file_name="history.log"
         )
@@ -640,6 +803,7 @@ class LogViewTests(TestCase):
     def test_log_upload_list_pagination(self):
         for i in range(25):
             LogUpload.objects.create(
+                user=self.user,
                 file_hash=f"{i:064d}",
                 file_name=f"history_{i}.log"
             )
@@ -669,12 +833,14 @@ class LogViewTests(TestCase):
     def test_log_error_list(self):
         # ERRORログを作成
         Log.objects.create(
+            user=self.user,
             level="ERROR",
             message="Database connection failed"
         )
 
         # WARNINGログを作成
         Log.objects.create(
+            user=self.user,
             level="WARNING",
             message="High memory usage"
         )
@@ -705,11 +871,13 @@ class LogViewTests(TestCase):
 
     def test_log_error_list_search(self):
         Log.objects.create(
+            user=self.user,
             level="ERROR",
             message="Database connection failed"
         )
 
         Log.objects.create(
+            user=self.user,
             level="ERROR",
             message="File not found"
         )
@@ -738,16 +906,19 @@ class LogViewTests(TestCase):
 
     def test_log_error_message_counts(self):
         Log.objects.create(
+            user=self.user,
             level="ERROR",
             message="Database connection failed"
         )
 
         Log.objects.create(
+            user=self.user,
             level="ERROR",
             message="Database connection failed"
         )
 
         Log.objects.create(
+            user=self.user,
             level="ERROR",
             message="File not found"
         )
@@ -783,6 +954,7 @@ class LogViewTests(TestCase):
         # ERRORログを3件作成
         for i in range(2):
             log = Log.objects.create(
+                user=self.user,
                 level="ERROR",
                 message="Database connection failed"
             )
@@ -792,6 +964,7 @@ class LogViewTests(TestCase):
             )
 
         log = Log.objects.create(
+            user=self.user,
             level="ERROR",
             message="File not found"
         )
@@ -825,11 +998,13 @@ class LogViewTests(TestCase):
     
     def test_log_upload_list_search_by_filename(self):
         LogUpload.objects.create(
+            user=self.user,
             file_hash="a" * 64,
             file_name="app.log"
         )
 
         LogUpload.objects.create(
+            user=self.user,
             file_hash="b" * 64,
             file_name="error.log"
         )
@@ -845,6 +1020,7 @@ class LogViewTests(TestCase):
 
     def test_log_upload_list_search_no_results(self):
         LogUpload.objects.create(
+            user=self.user,
             file_hash="a" * 64,
             file_name="app.log"
         )
@@ -878,11 +1054,13 @@ class LogViewTests(TestCase):
 
     def test_log_upload_detail(self):
         upload = LogUpload.objects.create(
+            user=self.user,
             file_hash="a" * 64,
             file_name="test.log"
         )
 
         Log.objects.create(
+            user=self.user,
             level="INFO",
             message="Application started",
             upload=upload
@@ -899,29 +1077,34 @@ class LogViewTests(TestCase):
 
     def test_log_upload_detail_counts(self):
         upload = LogUpload.objects.create(
+            user=self.user,
             file_hash="b" * 64,
             file_name="count_test.log"
         )
 
         Log.objects.create(
+            user=self.user,
             level="INFO",
             message="Info log",
             upload=upload
         )
 
         Log.objects.create(
+            user=self.user,
             level="INFO",
             message="Another info log",
             upload=upload
         )
 
         Log.objects.create(
+            user=self.user,
             level="WARNING",
             message="Warning log",
             upload=upload
         )
 
         Log.objects.create(
+            user=self.user,
             level="ERROR",
             message="Error log",
             upload=upload
@@ -939,12 +1122,14 @@ class LogViewTests(TestCase):
 
     def test_log_upload_detail_pagination(self):
         upload = LogUpload.objects.create(
+            user=self.user,
             file_hash="c" * 64,
             file_name="pagination_test.log"
         )
 
         for i in range(25):
             Log.objects.create(
+                user=self.user,
                 level="INFO",
                 message=f"Test log {i}",
                 upload=upload
@@ -963,12 +1148,14 @@ class LogViewTests(TestCase):
 
     def test_log_upload_detail_pagination_second_page(self):
         upload = LogUpload.objects.create(
+            user=self.user,
             file_hash="d" * 64,
             file_name="pagination_test.log"
         )
 
         for i in range(25):
             Log.objects.create(
+                user=self.user,
                 level="INFO",
                 message=f"Test log {i}",
                 upload=upload
@@ -983,112 +1170,6 @@ class LogViewTests(TestCase):
         self.assertEqual(len(response.context["logs"]), 5)
         self.assertEqual(response.context["page_obj"].number, 2)
     
-    def test_log_upload_detail(self):
-        upload = LogUpload.objects.create(
-            file_hash="a" * 64,
-            file_name="test.log"
-        )
-
-        Log.objects.create(
-            level="INFO",
-            message="Application started",
-            upload=upload
-        )
-
-        response = self.client.get(
-            reverse("log_upload_detail", kwargs={"pk": upload.pk})
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertTemplateUsed(response, "logs/upload_detail.html")
-        self.assertContains(response, "test.log")
-        self.assertContains(response, "Application started")
-
-    def test_log_upload_detail_counts(self):
-        upload = LogUpload.objects.create(
-            file_hash="b" * 64,
-            file_name="count_test.log"
-        )
-
-        Log.objects.create(
-            level="INFO",
-            message="Info log",
-            upload=upload
-        )
-
-        Log.objects.create(
-            level="INFO",
-            message="Another info log",
-            upload=upload
-        )
-
-        Log.objects.create(
-            level="WARNING",
-            message="Warning log",
-            upload=upload
-        )
-
-        Log.objects.create(
-            level="ERROR",
-            message="Error log",
-            upload=upload
-        )
-
-        response = self.client.get(
-            reverse("log_upload_detail", kwargs={"pk": upload.pk})
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.context["total_count"], 4)
-        self.assertEqual(response.context["info_count"], 2)
-        self.assertEqual(response.context["warning_count"], 1)
-        self.assertEqual(response.context["error_count"], 1)
-
-    def test_log_upload_detail_pagination(self):
-        upload = LogUpload.objects.create(
-            file_hash="c" * 64,
-            file_name="pagination_test.log"
-        )
-
-        for i in range(25):
-            Log.objects.create(
-                level="INFO",
-                message=f"Test log {i}",
-                upload=upload
-            )
-
-        response = self.client.get(
-            reverse("log_upload_detail", kwargs={"pk": upload.pk})
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(len(response.context["logs"]), 20)
-        self.assertEqual(
-            response.context["page_obj"].paginator.num_pages,
-            2
-        )
-
-    def test_log_upload_detail_pagination_second_page(self):
-        upload = LogUpload.objects.create(
-            file_hash="d" * 64,
-            file_name="pagination_test.log"
-        )
-
-        for i in range(25):
-            Log.objects.create(
-                level="INFO",
-                message=f"Test log {i}",
-                upload=upload
-            )
-
-        response = self.client.get(
-            reverse("log_upload_detail", kwargs={"pk": upload.pk}),
-            {"page": 2}
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(len(response.context["logs"]), 5)
-        self.assertEqual(response.context["page_obj"].number, 2)
 
     def test_log_export_csv(self):
         # setUp()で作成されたログを削除
@@ -1096,11 +1177,13 @@ class LogViewTests(TestCase):
 
         # テスト用ログを作成
         Log.objects.create(
+            user=self.user,
             level="INFO",
             message="Application started"
         )
 
         Log.objects.create(
+            user=self.user,
             level="ERROR",
             message="Database connection failed"
         )
@@ -1144,11 +1227,13 @@ class LogViewTests(TestCase):
 
         # テスト用ログを作成
         Log.objects.create(
+            user=self.user,
             level="INFO",
             message="Application started"
         )
 
         Log.objects.create(
+            user=self.user,
             level="ERROR",
             message="Database connection failed"
         )
@@ -1172,6 +1257,7 @@ class LogViewTests(TestCase):
         # 25件のINFOログを作成
         for i in range(25):
             Log.objects.create(
+                user=self.user,
                 level="INFO",
                 message=f"Test log {i}"
             )
@@ -1460,6 +1546,7 @@ class LogCategoryFilterTests(TestCase):
 
         # データベースカテゴリー
         self.database_log = Log.objects.create(
+            user=self.user,
             level="ERROR",
             category="DATABASE",
             message="Database connection failed"
@@ -1467,6 +1554,7 @@ class LogCategoryFilterTests(TestCase):
 
         # 認証カテゴリー
         self.auth_log = Log.objects.create(
+            user=self.user,
             level="ERROR",
             category="AUTH",
             message="Authentication failed"
@@ -1474,6 +1562,7 @@ class LogCategoryFilterTests(TestCase):
 
         # ネットワークカテゴリー
         self.network_log = Log.objects.create(
+            user=self.user,
             level="WARNING",
             category="NETWORK",
             message="Network timeout"
@@ -1560,6 +1649,7 @@ class LogCategoryFilterTests(TestCase):
 
         # ログレベルが異なるログ
         Log.objects.create(
+            user=self.user,
             level="WARNING",
             category="DATABASE",
             message="Database maintenance warning"
@@ -1567,6 +1657,7 @@ class LogCategoryFilterTests(TestCase):
 
         # キーワードが一致しないログ
         Log.objects.create(
+            user=self.user,
             level="ERROR",
             category="DATABASE",
             message="Query failed"
@@ -1574,6 +1665,7 @@ class LogCategoryFilterTests(TestCase):
 
         # カテゴリーが異なるログ
         Log.objects.create(
+            user=self.user,
             level="ERROR",
             category="AUTH",
             message="Database authentication failed"
@@ -1638,6 +1730,7 @@ class LogPaginationTests(TestCase):
         # DATABASE・ERRORのログを25件作成
         for i in range(25):
             Log.objects.create(
+                user=self.user,
                 level="ERROR",
                 category="DATABASE",
                 message=f"Database error {i}"
@@ -1646,6 +1739,7 @@ class LogPaginationTests(TestCase):
         # AUTH・INFOのログを5件作成
         for i in range(5):
             Log.objects.create(
+                user=self.user,
                 level="INFO",
                 category="AUTH",
                 message=f"Authentication info {i}"

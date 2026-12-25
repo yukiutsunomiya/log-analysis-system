@@ -8,3 +8,6 @@ token.txt
 # ログファイル
 log_files/
 *.log
+
+# データベースバックアップ
+logdb_backup*
