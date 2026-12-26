@@ -5,6 +5,7 @@ import logging
 from datetime import date, timedelta
 
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth import logout
 from django.contrib.auth.forms import UserCreationForm
 from django.core.paginator import Paginator
 from django.db import transaction, IntegrityError
@@ -638,3 +639,38 @@ def register(request):
     return render(request, "registration/signup.html", {
         "form": form,
     })
+
+@login_required
+def account_delete(request):
+    """
+    ログイン中のユーザー自身のアカウントを削除する
+    """
+
+    if request.method == "POST":
+        password = request.POST.get("password", "")
+
+        # 現在のパスワードを確認
+        if not request.user.check_password(password):
+            return render(
+                request,
+                "registration/account_delete.html",
+                {
+                    "error": "パスワードが正しくありません。",
+                }
+            )
+
+        # ログイン中のユーザーを取得
+        user = request.user
+
+        # ログアウト
+        logout(request)
+
+        # ユーザー削除
+        user.delete()
+
+        return redirect("login")
+
+    return render(
+        request,
+        "registration/account_delete.html"
+    )

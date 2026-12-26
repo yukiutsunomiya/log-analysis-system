@@ -2238,3 +2238,167 @@ class AuthenticationTests(TestCase):
 
         # ログ一覧画面へリダイレクトされることを確認
         self.assertRedirects(response, reverse("log_list"))
+
+    def test_account_delete_get(self):
+        # テスト用ユーザーを作成
+        user = User.objects.create_user(
+            username="delete_get_user",
+            password="TestPassword123!"
+        )
+
+        # ログイン
+        self.client.force_login(user)
+
+        # アカウント削除画面にアクセス
+        response = self.client.get(reverse("account_delete"))
+
+        # 正常に表示されることを確認
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(
+            response,
+            "registration/account_delete.html"
+        )
+
+    def test_account_delete_success(self):
+        # テスト用ユーザーを作成
+        user = User.objects.create_user(
+            username="delete_success_user",
+            password="TestPassword123!"
+        )
+
+        # ログイン
+        self.client.force_login(user)
+
+        # 正しいパスワードで削除
+        response = self.client.post(
+            reverse("account_delete"),
+            {
+                "password": "TestPassword123!",
+            }
+        )
+
+        # ログイン画面へ移動することを確認
+        self.assertRedirects(response, reverse("login"))
+
+        # ユーザーが削除されていることを確認
+        self.assertFalse(
+            User.objects.filter(pk=user.pk).exists()
+        )
+
+        # ログアウト状態になっていることを確認
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_account_delete_wrong_password(self):
+        # テスト用ユーザーを作成
+        user = User.objects.create_user(
+            username="delete_wrong_password_user",
+            password="TestPassword123!"
+        )
+
+        # ログイン
+        self.client.force_login(user)
+
+        # 間違ったパスワードで削除
+        response = self.client.post(
+            reverse("account_delete"),
+            {
+                "password": "WrongPassword123!",
+            }
+        )
+
+        # 削除画面に戻ることを確認
+        self.assertEqual(response.status_code, 200)
+
+        # エラーメッセージを確認
+        self.assertContains(
+            response,
+            "パスワードが正しくありません。"
+        )
+
+        # ユーザーが削除されていないことを確認
+        self.assertTrue(
+            User.objects.filter(pk=user.pk).exists()
+        )
+
+    def test_anonymous_user_cannot_access_account_delete(self):
+        # 未ログイン状態で削除画面にアクセス
+        response = self.client.get(reverse("account_delete"))
+
+        # ログイン画面へリダイレクトされることを確認
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("login"), response.url)
+
+    def test_account_delete_cascades_only_own_data(self):
+        # 削除対象ユーザーを作成
+        user = User.objects.create_user(
+            username="delete_cascade_user",
+            password="TestPassword123!"
+        )
+
+        # 別ユーザーを作成
+        other_user = User.objects.create_user(
+            username="delete_other_user",
+            password="TestPassword123!"
+        )
+
+        # 削除対象ユーザーのアップロード履歴
+        upload = LogUpload.objects.create(
+            user=user,
+            file_hash="a" * 64,
+            file_name="delete_test.log"
+        )
+
+        # 削除対象ユーザーのログ
+        log = Log.objects.create(
+            user=user,
+            upload=upload,
+            level="INFO",
+            category="OTHER",
+            message="削除対象のログ"
+        )
+
+        # 別ユーザーのアップロード履歴
+        other_upload = LogUpload.objects.create(
+            user=other_user,
+            file_hash="b" * 64,
+            file_name="other_test.log"
+        )
+
+        # 別ユーザーのログ
+        other_log = Log.objects.create(
+            user=other_user,
+            upload=other_upload,
+            level="INFO",
+            category="OTHER",
+            message="別ユーザーのログ"
+        )
+
+        # 削除対象ユーザーでログイン
+        self.client.force_login(user)
+
+        # アカウント削除
+        response = self.client.post(
+            reverse("account_delete"),
+            {
+                "password": "TestPassword123!",
+            }
+        )
+
+        # ログイン画面へ移動することを確認
+        self.assertRedirects(response, reverse("login"))
+
+        # 削除対象ユーザーのデータが消えていることを確認
+        self.assertFalse(
+            Log.objects.filter(pk=log.pk).exists()
+        )
+        self.assertFalse(
+            LogUpload.objects.filter(pk=upload.pk).exists()
+        )
+
+        # 別ユーザーのデータが残っていることを確認
+        self.assertTrue(
+            Log.objects.filter(pk=other_log.pk).exists()
+        )
+        self.assertTrue(
+            LogUpload.objects.filter(pk=other_upload.pk).exists()
+        )

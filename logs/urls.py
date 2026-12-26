@@ -6,6 +6,8 @@ urlpatterns = [
 
     # ユーザー登録
     path("register/", views.register, name="register"),
+    # アカウント削除
+    path("account/delete/", views.account_delete, name="account_delete"),
 
     path("upload/", views.log_upload, name="log_upload"),
     path("uploads/", views.log_upload_list, name="log_upload_list"),

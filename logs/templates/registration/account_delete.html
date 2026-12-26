@@ -1,0 +1,62 @@
+{% extends "logs/base.html" %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="card border-danger">
+        <div class="card-header bg-danger text-white">
+            アカウント削除
+        </div>
+
+        <div class="card-body">
+            <h5 class="text-danger">
+                本当にアカウントを削除しますか？
+            </h5>
+
+            <p>
+                アカウントを削除すると、以下のデータもすべて削除されます。
+            </p>
+
+            <ul>
+                <li>登録したログデータ</li>
+                <li>ログのアップロード履歴</li>
+            </ul>
+
+            <p class="text-danger">
+                この操作は取り消せません。
+            </p>
+
+            {% if error %}
+                <div class="alert alert-danger">
+                    {{ error }}
+                </div>
+            {% endif %}
+
+            <form method="post">
+                {% csrf_token %}
+
+                <div class="mb-3">
+                    <label for="password" class="form-label">
+                        現在のパスワード
+                    </label>
+
+                    <input
+                        type="password"
+                        name="password"
+                        id="password"
+                        class="form-control"
+                        required
+                    >
+                </div>
+
+                <button type="submit" class="btn btn-danger">
+                    アカウントを削除する
+                </button>
+
+                <a href="{% url 'log_list' %}" class="btn btn-secondary">
+                    キャンセル
+                </a>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
