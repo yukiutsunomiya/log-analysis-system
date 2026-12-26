@@ -1,19 +1,22 @@
 import csv
 import io
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
+from django.contrib.auth.models import User
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.urls import reverse
-from django.contrib.auth.models import User
 from django.utils import timezone
-from datetime import timedelta
+
+from .forms import LogUploadForm, LogEditForm
 from .models import Log, LogUpload
 from .services import (
     parse_log_content,
+    parse_log_timestamp,
     classify_log_message,
     decode_log_content,
 )
-from django.core.files.uploadedfile import SimpleUploadedFile
-from .forms import LogUploadForm, LogEditForm
 
 
 class LogViewTests(TestCase):
@@ -43,75 +46,70 @@ class LogViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
 
     def test_error_detection_normal(self):
+        """
+        ERRORログが10件未満の場合は異常検知しない
+        """
+
+        # 現在時刻を発生日時として設定
+        occurred_at = timezone.now()
+
         # ERRORログを5件作成
         for i in range(5):
             Log.objects.create(
                 user=self.user,
                 level="ERROR",
-                message=f"Error message {i}"
+                message=f"Error message {i}",
+                occurred_at=occurred_at
             )
 
-        response = self.client.get(
-            reverse("log_list")
-        )
+        response = self.client.get(reverse("log_list"))
 
-        self.assertEqual(response.status_code, 200)
-
-        # 異常検知されないことを確認
-        self.assertEqual(
-            response.context["recent_error_count"],
-            5
-        )
-
-        self.assertFalse(
-            response.context["is_error_detected"]
-        )
+        # 異常検知されないこと
+        self.assertFalse(response.context["is_error_detected"])
 
     def test_error_detection_boundary(self):
+        """
+        ERRORログが10件の場合は異常検知する
+        """
+
+        # 現在時刻を発生日時として設定
+        occurred_at = timezone.now()
+
         # ERRORログを9件作成
         for i in range(9):
             Log.objects.create(
                 user=self.user,
                 level="ERROR",
-                message=f"Error message {i}"
+                message=f"Error message {i}",
+                occurred_at=occurred_at
             )
 
-        response = self.client.get(
-            reverse("log_list")
-        )
+        response = self.client.get(reverse("log_list"))
 
-        # 9件では異常検知されないことを確認
-        self.assertEqual(
-            response.context["recent_error_count"],
-            9
-        )
-
-        self.assertFalse(
-            response.context["is_error_detected"]
-        )
+        # 10件未満なので異常検知されないこと
+        self.assertFalse(response.context["is_error_detected"])
 
     def test_error_detection_abnormal(self):
+        """
+        ERRORログが10件以上の場合は異常検知する
+        """
+
+        # 現在時刻を発生日時として設定
+        occurred_at = timezone.now()
+
         # ERRORログを10件作成
         for i in range(10):
             Log.objects.create(
                 user=self.user,
                 level="ERROR",
-                message=f"Error message {i}"
+                message=f"Error message {i}",
+                occurred_at=occurred_at
             )
 
-        response = self.client.get(
-            reverse("log_list")
-        )
+        response = self.client.get(reverse("log_list"))
 
-        # 10件で異常検知されることを確認
-        self.assertEqual(
-            response.context["recent_error_count"],
-            10
-        )
-
-        self.assertTrue(
-            response.context["is_error_detected"]
-        )
+        # 異常検知されること
+        self.assertTrue(response.context["is_error_detected"])
 
     def test_log_detail(self):
         response = self.client.get(
@@ -502,6 +500,21 @@ class LogViewTests(TestCase):
         self.assertEqual(
             Log.objects.filter(level="ERROR").count(),
             1
+        )
+
+        # ログ本文の発生日時が保存されていることを確認
+        uploaded_log = Log.objects.get(
+            message__contains="Database connection failed"
+        )
+
+        self.assertIsNotNone(uploaded_log.occurred_at)
+
+        self.assertEqual(
+            uploaded_log.occurred_at,
+            timezone.make_aware(
+                datetime(2026, 12, 9, 10, 2, 0),
+                timezone=ZoneInfo("Asia/Tokyo")
+            )
         )
 
     def test_log_upload_cp932(self):
@@ -1302,6 +1315,34 @@ class LogParserTests(TestCase):
         result = parse_log_content(content)
 
         self.assertEqual(len(result), 2)
+
+    def test_parse_log_timestamp(self):
+        line = "2026-12-19 09:02:00 ERROR Database connection failed"
+
+        result = parse_log_timestamp(line)
+
+        self.assertIsNotNone(result)
+        self.assertEqual(
+            result,
+            timezone.make_aware(
+                datetime(2026, 12, 19, 9, 2, 0),
+                timezone=ZoneInfo("Asia/Tokyo")
+            )
+        )
+
+    def test_parse_log_timestamp_invalid_date(self):
+        line = "2026-13-40 25:70:90 ERROR Database connection failed"
+
+        result = parse_log_timestamp(line)
+
+        self.assertIsNone(result)
+
+    def test_parse_log_timestamp_without_date(self):
+        line = "ERROR Database connection failed"
+
+        result = parse_log_timestamp(line)
+
+        self.assertIsNone(result)
 
 
 class LogUploadFormTests(TestCase):

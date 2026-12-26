@@ -15,7 +15,12 @@ from django.utils import timezone
 
 from .forms import LogUploadForm, LogEditForm
 from .models import Log, LogUpload
-from .services import parse_log_content, classify_log_message, decode_log_content
+from .services import (
+    parse_log_content,
+    parse_log_timestamp,
+    classify_log_message,
+    decode_log_content,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -41,7 +46,8 @@ def log_list(request):
 
     recent_error_count = all_logs.filter(
         level="ERROR",
-        created_at__gte=one_hour_ago
+        occurred_at__gte=one_hour_ago,
+        occurred_at__isnull=False
     ).count()
 
     # ERRORログの急増を検知
@@ -428,12 +434,16 @@ def log_upload(request):
                         # ログメッセージからカテゴリーを自動判定
                         category = classify_log_message(line)
 
+                        # ログ本文から発生日時を取得
+                        occurred_at = parse_log_timestamp(line)
+
                         logs_to_create.append(
                             Log(
                                 user=request.user,
                                 level=level,
                                 category=category,
                                 message=line,
+                                occurred_at=occurred_at,
                                 upload=upload
                             )
                         )

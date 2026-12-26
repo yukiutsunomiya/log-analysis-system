@@ -48,6 +48,12 @@ class Log(models.Model):
 
     created_at = models.DateTimeField(auto_now_add=True)
 
+    # ログ自体の発生日時
+    occurred_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
     def __str__(self):
         return f"{self.level}: {self.message}"
 

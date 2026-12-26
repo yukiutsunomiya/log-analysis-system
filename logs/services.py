@@ -1,3 +1,8 @@
+import re
+from datetime import datetime
+from zoneinfo import ZoneInfo
+from django.utils import timezone
+
 def decode_log_content(file_content):
     """
     ログファイルの文字コードを判定して文字列に変換する
@@ -37,6 +42,33 @@ def parse_log_content(content):
         parsed_logs.append((level, line))
 
     return parsed_logs
+
+def parse_log_timestamp(line):
+    """
+    ログ本文から発生日時を取得する
+    """
+
+    match = re.match(
+        r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})",
+        line
+    )
+
+    if not match:
+        return None
+
+    try:
+        log_datetime = datetime.strptime(
+            match.group(1),
+            "%Y-%m-%d %H:%M:%S"
+        )
+
+        return timezone.make_aware(
+            log_datetime,
+            timezone=ZoneInfo("Asia/Tokyo")
+        )
+
+    except ValueError:
+        return None
 
 def classify_log_message(message):
     """
