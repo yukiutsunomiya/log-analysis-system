@@ -45,6 +45,38 @@ class LogViewTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
 
+    def test_log_list_does_not_include_other_users_logs(self):
+        # ユーザーBを作成
+        other_user = User.objects.create_user(
+            username="otheruser",
+            password="otherpassword123"
+        )
+
+        # ユーザーBのログを作成
+        Log.objects.create(
+            user=other_user,
+            level="INFO",
+            message="Other user's private log"
+        )
+
+        # ユーザーAでログ一覧にアクセス
+        response = self.client.get(
+            reverse("log_list")
+        )
+
+        # 正常に表示されること
+        self.assertEqual(response.status_code, 200)
+
+        # ユーザーAのログは表示されること
+        self.assertContains(response, "Application started")
+
+        # ユーザーBのログは表示されないこと
+        self.assertNotContains(
+            response,
+            "Other user's private log"
+        )
+
+
     def test_error_detection_normal(self):
         """
         ERRORログが10件未満の場合は異常検知しない
@@ -744,6 +776,66 @@ class LogViewTests(TestCase):
 
         self.assertEqual(Log.objects.count(), 2)
         self.assertEqual(LogUpload.objects.count(), 1)
+
+    def test_same_file_can_be_uploaded_by_different_users(self):
+        content = (
+            "2026-12-09 10:00:00 INFO Application started\n"
+        )
+
+        # ユーザーAがアップロード
+        first_response = self.client.post(
+            reverse("log_upload"),
+            {
+                "file": SimpleUploadedFile(
+                    "test.log",
+                    content.encode("utf-8"),
+                    content_type="text/plain"
+                )
+            }
+        )
+
+        self.assertEqual(first_response.status_code, 200)
+
+        # ユーザーBを作成
+        other_user = User.objects.create_user(
+            username="otheruser",
+            password="otherpassword123"
+        )
+
+        # ユーザーBでログイン
+        self.client.force_login(other_user)
+
+        # 同じファイルをアップロード
+        second_response = self.client.post(
+            reverse("log_upload"),
+            {
+                "file": SimpleUploadedFile(
+                    "test.log",
+                    content.encode("utf-8"),
+                    content_type="text/plain"
+                )
+            }
+        )
+
+        self.assertEqual(second_response.status_code, 200)
+
+        # 2人分のアップロード履歴が保存されていること
+        self.assertEqual(LogUpload.objects.count(), 2)
+
+        # 2人分のログが保存されていること
+        self.assertEqual(Log.objects.count(), 3)
+
+        # ユーザーAとユーザーBの履歴が存在すること
+        self.assertEqual(
+            LogUpload.objects.filter(user=self.user).count(),
+            1
+        )
+
+        self.assertEqual(
+            LogUpload.objects.filter(user=other_user).count(),
+            1
+        )
+
 
     def test_duplicate_content_with_different_filename_is_rejected(self):
         content = (
@@ -2238,6 +2330,151 @@ class AuthenticationTests(TestCase):
 
         # ログ一覧画面へリダイレクトされることを確認
         self.assertRedirects(response, reverse("log_list"))
+
+    def test_password_change_get(self):
+        # テスト用ユーザーを作成
+        user = User.objects.create_user(
+            username="password_change_user",
+            password="TestPassword123!"
+        )
+
+        # ログイン
+        self.client.force_login(user)
+
+        # パスワード変更画面にアクセス
+        response = self.client.get(reverse("password_change"))
+
+        # 正常に表示されることを確認
+        self.assertEqual(response.status_code, 200)
+
+        # パスワード変更画面が使用されていることを確認
+        self.assertTemplateUsed(
+            response,
+            "registration/password_change.html"
+        )
+
+    def test_password_change_success(self):
+        # テスト用ユーザーを作成
+        user = User.objects.create_user(
+            username="password_success_user",
+            password="TestPassword123!"
+        )
+
+        # ログイン
+        self.client.force_login(user)
+
+        # パスワード変更
+        response = self.client.post(
+            reverse("password_change"),
+            {
+                "old_password": "TestPassword123!",
+                "new_password1": "NewPassword456!",
+                "new_password2": "NewPassword456!",
+            }
+        )
+
+        # 変更完了画面へ移動することを確認
+        self.assertRedirects(
+            response,
+            reverse("password_change_done")
+        )
+
+        # 新しいパスワードで認証できることを確認
+        user.refresh_from_db()
+        self.assertTrue(
+            user.check_password("NewPassword456!")
+        )
+
+        # ログイン状態が維持されていることを確認
+        self.assertIn("_auth_user_id", self.client.session)
+
+    def test_password_change_wrong_old_password(self):
+        # テスト用ユーザーを作成
+        user = User.objects.create_user(
+            username="password_wrong_old_user",
+            password="TestPassword123!"
+        )
+
+        # ログイン
+        self.client.force_login(user)
+
+        # 間違った現在のパスワードで変更
+        response = self.client.post(
+            reverse("password_change"),
+            {
+                "old_password": "WrongPassword123!",
+                "new_password1": "NewPassword456!",
+                "new_password2": "NewPassword456!",
+            }
+        )
+
+        # 変更画面に戻ることを確認
+        self.assertEqual(response.status_code, 200)
+
+        # 現在のパスワードが変更されていないことを確認
+        user.refresh_from_db()
+        self.assertTrue(
+            user.check_password("TestPassword123!")
+        )
+
+    def test_password_change_password_mismatch(self):
+        # テスト用ユーザーを作成
+        user = User.objects.create_user(
+            username="password_mismatch_user",
+            password="TestPassword123!"
+        )
+
+        # ログイン
+        self.client.force_login(user)
+
+        # 異なる新しいパスワードを入力
+        response = self.client.post(
+            reverse("password_change"),
+            {
+                "old_password": "TestPassword123!",
+                "new_password1": "NewPassword456!",
+                "new_password2": "DifferentPassword789!",
+            }
+        )
+
+        # 変更画面に戻ることを確認
+        self.assertEqual(response.status_code, 200)
+
+        # パスワードが変更されていないことを確認
+        user.refresh_from_db()
+        self.assertTrue(
+            user.check_password("TestPassword123!")
+        )
+
+    def test_anonymous_user_cannot_access_password_change(self):
+        # 未ログイン状態でパスワード変更画面にアクセス
+        response = self.client.get(reverse("password_change"))
+
+        # ログイン画面へリダイレクトされることを確認
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("login"), response.url)
+
+    def test_password_change_done_uses_custom_template(self):
+        # テスト用ユーザーを作成
+        user = User.objects.create_user(
+            username="password_done_user",
+            password="TestPassword123!"
+        )
+
+        # ログイン
+        self.client.force_login(user)
+
+        # パスワード変更完了画面にアクセス
+        response = self.client.get(reverse("password_change_done"))
+
+        # 正常に表示されることを確認
+        self.assertEqual(response.status_code, 200)
+
+        # 独自の完了画面が使用されていることを確認
+        self.assertTemplateUsed(
+            response,
+            "registration/password_change_done.html"
+        )
 
     def test_account_delete_get(self):
         # テスト用ユーザーを作成
