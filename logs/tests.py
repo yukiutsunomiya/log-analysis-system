@@ -111,6 +111,47 @@ class LogViewTests(TestCase):
         # 異常検知されること
         self.assertTrue(response.context["is_error_detected"])
 
+    def test_error_detection_old_logs(self):
+        """
+        1時間より古いERRORログは異常検知の対象にしない
+        """
+
+        # 2時間前の日時を発生日時として設定
+        occurred_at = timezone.now() - timedelta(hours=2)
+
+        # 2時間前のERRORログを10件作成
+        for i in range(10):
+            Log.objects.create(
+                user=self.user,
+                level="ERROR",
+                message=f"Old Error message {i}",
+                occurred_at=occurred_at
+            )
+
+        response = self.client.get(reverse("log_list"))
+
+        # 古いERRORログは異常検知されないこと
+        self.assertFalse(response.context["is_error_detected"])
+    
+    def test_error_detection_future_logs(self):
+        """
+        未来日時のERRORログは異常検知の対象にしない
+        """
+
+        occurred_at = timezone.now() + timedelta(hours=1)
+
+        for i in range(10):
+            Log.objects.create(
+                user=self.user,
+                level="ERROR",
+                message=f"Future Error message {i}",
+                occurred_at=occurred_at
+            )
+
+        response = self.client.get(reverse("log_list"))
+
+        self.assertFalse(response.context["is_error_detected"])
+
     def test_log_detail(self):
         response = self.client.get(
             reverse("log_detail", kwargs={"pk": self.log.pk})

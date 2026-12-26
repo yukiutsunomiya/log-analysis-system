@@ -42,11 +42,13 @@ def log_list(request):
     error_count = all_logs.filter(level="ERROR").count()
 
     # 直近1時間のERRORログを取得
-    one_hour_ago = timezone.now() - timedelta(hours=1)
+    now = timezone.now()
+    one_hour_ago = now - timedelta(hours=1)
 
     recent_error_count = all_logs.filter(
         level="ERROR",
         occurred_at__gte=one_hour_ago,
+        occurred_at__lte=now,
         occurred_at__isnull=False
     ).count()
 
