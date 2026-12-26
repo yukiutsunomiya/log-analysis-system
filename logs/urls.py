@@ -3,6 +3,10 @@ from . import views
 
 urlpatterns = [
     path("", views.log_list, name="log_list"),
+
+    # ユーザー登録
+    path("register/", views.register, name="register"),
+
     path("upload/", views.log_upload, name="log_upload"),
     path("uploads/", views.log_upload_list, name="log_upload_list"),
     path("uploads/<int:pk>/", views.log_upload_detail, name="log_upload_detail"),

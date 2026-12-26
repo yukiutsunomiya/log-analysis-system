@@ -1,0 +1,110 @@
+
+{% extends "logs/base.html" %}
+
+{% block title %}ユーザー登録{% endblock %}
+
+{% block content %}
+
+<div class="container mt-5">
+
+    <div class="row justify-content-center">
+
+        <div class="col-12 col-md-6 col-lg-4">
+
+            <div class="card shadow-sm">
+
+                <div class="card-body p-4">
+
+                    <h1 class="h4 text-center mb-4">
+                        ユーザー登録
+                    </h1>
+
+                    <form method="post">
+
+                        {% csrf_token %}
+
+                        {% if form.errors %}
+                            <div class="alert alert-danger">
+                                {% for field in form %}
+                                    {% for error in field.errors %}
+                                        <p class="mb-1">{{ error }}</p>
+                                    {% endfor %}
+                                {% endfor %}
+
+                                {% for error in form.non_field_errors %}
+                                    <p class="mb-1">{{ error }}</p>
+                                {% endfor %}
+                            </div>
+                        {% endif %}
+
+                        <div class="mb-3">
+                            <label for="id_username" class="form-label">
+                                ユーザー名
+                            </label>
+
+                            <input
+                                type="text"
+                                name="username"
+                                id="id_username"
+                                class="form-control"
+                                value="{{ form.username.value|default:'' }}"
+                                required
+                                autofocus
+                            >
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="id_password1" class="form-label">
+                                パスワード
+                            </label>
+
+                            <input
+                                type="password"
+                                name="password1"
+                                id="id_password1"
+                                class="form-control"
+                                required
+                            >
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="id_password2" class="form-label">
+                                パスワード（確認）
+                            </label>
+
+                            <input
+                                type="password"
+                                name="password2"
+                                id="id_password2"
+                                class="form-control"
+                                required
+                            >
+                        </div>
+
+                        <button
+                            type="submit"
+                            class="btn btn-primary w-100"
+                        >
+                            登録
+                        </button>
+
+                    </form>
+
+                    <div class="text-center mt-3">
+                        <a href="{% url 'login' %}">
+                            既にアカウントをお持ちの方はこちら
+                        </a>
+                    </div>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+{% endblock %}
+

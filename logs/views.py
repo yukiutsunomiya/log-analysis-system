@@ -5,6 +5,7 @@ import logging
 from datetime import date, timedelta
 
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.forms import UserCreationForm
 from django.core.paginator import Paginator
 from django.db import transaction, IntegrityError
 from django.db.models import Count
@@ -613,4 +614,27 @@ def log_upload_detail(request, pk):
         "category_counts": category_counts,
         "category_labels": category_labels,
         "category_data": category_data,
+    })
+
+def register(request):
+    """
+    ユーザー登録
+    """
+
+    # ログイン済みの場合はログ一覧へ移動
+    if request.user.is_authenticated:
+        return redirect("log_list")
+
+    if request.method == "POST":
+        form = UserCreationForm(request.POST)
+
+        if form.is_valid():
+            form.save()
+            return redirect("login")
+
+    else:
+        form = UserCreationForm()
+
+    return render(request, "registration/signup.html", {
+        "form": form,
     })

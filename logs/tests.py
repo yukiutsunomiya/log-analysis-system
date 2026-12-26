@@ -2124,3 +2124,117 @@ class AuthenticationTests(TestCase):
         # 再びログイン画面にリダイレクトされることを確認
         self.assertEqual(response.status_code, 302)
         self.assertIn(reverse("login"), response.url)
+    
+
+    def test_register_get(self):
+        # ユーザー登録画面にアクセス
+        response = self.client.get(reverse("register"))
+
+        # 正常に表示されることを確認
+        self.assertEqual(response.status_code, 200)
+
+        # signup.html が使用されていることを確認
+        self.assertTemplateUsed(response, "registration/signup.html")
+
+    def test_register_success(self):
+        # ユーザー登録
+        response = self.client.post(
+            reverse("register"),
+            {
+                "username": "new_test_user",
+                "password1": "TestPassword123!",
+                "password2": "TestPassword123!",
+            }
+        )
+
+        # ログイン画面にリダイレクトされることを確認
+        self.assertRedirects(response, reverse("login"))
+
+        # ユーザーがDBに保存されていることを確認
+        self.assertTrue(
+            User.objects.filter(username="new_test_user").exists()
+        )
+
+    def test_register_does_not_login(self):
+        # ユーザー登録
+        response = self.client.post(
+            reverse("register"),
+            {
+                "username": "not_login_user",
+                "password1": "TestPassword123!",
+                "password2": "TestPassword123!",
+            }
+        )
+
+        # ログイン画面へ移動することを確認
+        self.assertRedirects(response, reverse("login"))
+
+        # 登録後に自動ログインしていないことを確認
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_register_duplicate_username(self):
+        # 既存ユーザーを作成
+        User.objects.create_user(
+            username="duplicate_user",
+            password="TestPassword123!"
+        )
+
+        # 同じユーザー名で登録
+        response = self.client.post(
+            reverse("register"),
+            {
+                "username": "duplicate_user",
+                "password1": "TestPassword123!",
+                "password2": "TestPassword123!",
+            }
+        )
+
+        # 登録画面に戻ることを確認
+        self.assertEqual(response.status_code, 200)
+
+        # フォームにエラーがあることを確認
+        self.assertFalse(response.context["form"].is_valid())
+
+        # 重複ユーザーが増えていないことを確認
+        self.assertEqual(
+            User.objects.filter(username="duplicate_user").count(),
+            1
+        )
+
+    def test_register_password_mismatch(self):
+        # 異なるパスワードで登録
+        response = self.client.post(
+            reverse("register"),
+            {
+                "username": "mismatch_user",
+                "password1": "TestPassword123!",
+                "password2": "DifferentPassword123!",
+            }
+        )
+
+        # 登録画面に戻ることを確認
+        self.assertEqual(response.status_code, 200)
+
+        # フォームにエラーがあることを確認
+        self.assertFalse(response.context["form"].is_valid())
+
+        # ユーザーが登録されていないことを確認
+        self.assertFalse(
+            User.objects.filter(username="mismatch_user").exists()
+        )
+    
+    def test_logged_in_user_cannot_access_register(self):
+        # テスト用ユーザーを作成
+        user = User.objects.create_user(
+            username="register_auth_user",
+            password="testpassword123"
+        )
+
+        # ログイン
+        self.client.force_login(user)
+
+        # ユーザー登録画面にアクセス
+        response = self.client.get(reverse("register"))
+
+        # ログ一覧画面へリダイレクトされることを確認
+        self.assertRedirects(response, reverse("log_list"))
