@@ -1357,6 +1357,28 @@ class LogParserTests(TestCase):
 
         self.assertEqual(len(result), 2)
 
+    def test_parse_log_content_django_format(self):
+        content = (
+            "2026-12-19 11:34:29,084 ERROR logs.views Database connection failed\n"
+            "2026-12-20 04:50:00,485 INFO django Application started\n"
+        )
+
+        result = parse_log_content(content)
+
+        self.assertEqual(len(result), 2)
+        self.assertEqual(result[0][0], "ERROR")
+        self.assertEqual(result[1][0], "INFO")
+
+    def test_parse_log_content_ignores_log_level_in_message(self):
+        content = (
+            "2026-12-19 11:34:29 INFO Application ERROR occurred\n"
+        )
+
+        result = parse_log_content(content)
+
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0][0], "INFO")
+
     def test_parse_log_timestamp(self):
         line = "2026-12-19 09:02:00 ERROR Database connection failed"
 
@@ -1367,6 +1389,20 @@ class LogParserTests(TestCase):
             result,
             timezone.make_aware(
                 datetime(2026, 12, 19, 9, 2, 0),
+                timezone=ZoneInfo("Asia/Tokyo")
+            )
+        )
+
+    def test_parse_log_timestamp_django_format(self):
+        line = "2026-12-19 11:34:29,084 ERROR logs.views Database connection failed"
+
+        result = parse_log_timestamp(line)
+
+        self.assertIsNotNone(result)
+        self.assertEqual(
+            result,
+            timezone.make_aware(
+                datetime(2026, 12, 19, 11, 34, 29, 84000),
                 timezone=ZoneInfo("Asia/Tokyo")
             )
         )

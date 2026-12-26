@@ -23,21 +23,25 @@ def decode_log_content(file_content):
     )
 
 def parse_log_content(content):
+    """
+    test.log形式とDjango形式のログを解析する
+    """
+
     parsed_logs = []
+
+    pattern = re.compile(
+        r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:,\d{3})? "
+        r"(INFO|WARNING|ERROR) "
+    )
 
     for line in content.splitlines():
 
-        if " INFO " in line:
-            level = "INFO"
+        match = pattern.match(line)
 
-        elif " WARNING " in line:
-            level = "WARNING"
-
-        elif " ERROR " in line:
-            level = "ERROR"
-
-        else:
+        if not match:
             continue
+
+        level = match.group(1)
 
         parsed_logs.append((level, line))
 
@@ -46,10 +50,11 @@ def parse_log_content(content):
 def parse_log_timestamp(line):
     """
     ログ本文から発生日時を取得する
+    test.log形式とDjango形式の両方に対応する
     """
 
     match = re.match(
-        r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})",
+        r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})(?:,(\d{3}))?",
         line
     )
 
@@ -61,6 +66,14 @@ def parse_log_timestamp(line):
             match.group(1),
             "%Y-%m-%d %H:%M:%S"
         )
+
+        # ミリ秒がある場合はマイクロ秒に変換
+        milliseconds = match.group(2)
+
+        if milliseconds:
+            log_datetime = log_datetime.replace(
+                microsecond=int(milliseconds) * 1000
+            )
 
         return timezone.make_aware(
             log_datetime,
