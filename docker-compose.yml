@@ -8,10 +8,12 @@ services:
     ports:
       - "8000:8000"
     environment:
+      SECRET_KEY: ${SECRET_KEY}
+      DEBUG: ${DEBUG}
       DB_HOST: db
-      DB_NAME: logdb
-      DB_USER: developer
-      DB_PASSWORD: password123
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
     depends_on:
       db:
         condition: service_healthy
@@ -20,10 +22,10 @@ services:
     image: mysql:8.4
     container_name: log_analysis_db
     environment:
-      MYSQL_DATABASE: logdb
-      MYSQL_USER: developer
-      MYSQL_PASSWORD: password123
-      MYSQL_ROOT_PASSWORD: rootpassword123
+      MYSQL_DATABASE: ${DB_NAME}
+      MYSQL_USER: ${DB_USER}
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
     volumes:
       - mysql_data:/var/lib/mysql
     healthcheck:
