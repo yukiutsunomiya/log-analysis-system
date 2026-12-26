@@ -101,7 +101,7 @@ class LogViewTests(TestCase):
 
     def test_error_detection_boundary(self):
         """
-        ERRORログが10件の場合は異常検知する
+        ERRORログが9件の場合は異常検知しない
         """
 
         # 現在時刻を発生日時として設定
@@ -2385,6 +2385,11 @@ class AuthenticationTests(TestCase):
             user.check_password("NewPassword456!")
         )
 
+        # 古いパスワードでは認証できないことを確認
+        self.assertFalse(
+            user.check_password("TestPassword123!")
+        )
+
         # ログイン状態が維持されていることを確認
         self.assertIn("_auth_user_id", self.client.session)
 
@@ -2525,6 +2530,84 @@ class AuthenticationTests(TestCase):
         # ログアウト状態になっていることを確認
         self.assertNotIn("_auth_user_id", self.client.session)
 
+    def test_last_admin_cannot_delete_own_account(self):
+        # 管理者を1人だけ作成
+        admin = User.objects.create_user(
+            username="last_admin",
+            password="TestPassword123!",
+            is_staff=True
+        )
+
+        # 管理者でログイン
+        self.client.force_login(admin)
+
+        # 自分自身のアカウント削除を試みる
+        response = self.client.post(
+            reverse("account_delete"),
+            {
+                "password": "TestPassword123!",
+            }
+        )
+
+        # 削除画面にとどまることを確認
+        self.assertEqual(response.status_code, 200)
+
+        # エラーメッセージを確認
+        self.assertContains(
+            response,
+            "最後の管理者は削除できません。"
+        )
+
+        # 管理者が削除されていないことを確認
+        self.assertTrue(
+            User.objects.filter(pk=admin.pk).exists()
+        )
+
+        # ログイン状態が維持されていることを確認
+        self.assertIn("_auth_user_id", self.client.session)
+
+    def test_admin_can_delete_own_account_when_another_admin_exists(self):
+        # 管理者Aを作成
+        admin_a = User.objects.create_user(
+            username="admin_a",
+            password="TestPassword123!",
+            is_staff=True
+        )
+
+        # 管理者Bを作成
+        admin_b = User.objects.create_user(
+            username="admin_b",
+            password="TestPassword123!",
+            is_staff=True
+        )
+
+        # 管理者Aでログイン
+        self.client.force_login(admin_a)
+
+        # 自分自身のアカウントを削除
+        response = self.client.post(
+            reverse("account_delete"),
+            {
+                "password": "TestPassword123!",
+            }
+        )
+
+        # ログイン画面へ移動することを確認
+        self.assertRedirects(response, reverse("login"))
+
+        # 管理者Aが削除されていることを確認
+        self.assertFalse(
+            User.objects.filter(pk=admin_a.pk).exists()
+        )
+
+        # 管理者Bが残っていることを確認
+        self.assertTrue(
+            User.objects.filter(pk=admin_b.pk).exists()
+        )
+
+        # ログアウト状態になっていることを確認
+        self.assertNotIn("_auth_user_id", self.client.session)
+
     def test_account_delete_wrong_password(self):
         # テスト用ユーザーを作成
         user = User.objects.create_user(
@@ -2565,7 +2648,7 @@ class AuthenticationTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertIn(reverse("login"), response.url)
 
-    def test_account_delete_cascades_only_own_data(self):
+    def test_account_delete_preserves_own_data(self):
         # 削除対象ユーザーを作成
         user = User.objects.create_user(
             username="delete_cascade_user",
@@ -2625,12 +2708,22 @@ class AuthenticationTests(TestCase):
         self.assertRedirects(response, reverse("login"))
 
         # 削除対象ユーザーのデータが消えていることを確認
-        self.assertFalse(
+        self.assertTrue(
             Log.objects.filter(pk=log.pk).exists()
         )
-        self.assertFalse(
+
+        # ログのユーザーIDがNULLになっていることを確認
+        log.refresh_from_db()
+        self.assertIsNone(log.user_id)
+
+        # 削除対象ユーザーのアップロード履歴が残っていることを確認
+        self.assertTrue(
             LogUpload.objects.filter(pk=upload.pk).exists()
         )
+
+        # アップロード履歴のユーザーIDがNULLになっていることを確認
+        upload.refresh_from_db()
+        self.assertIsNone(upload.user_id)
 
         # 別ユーザーのデータが残っていることを確認
         self.assertTrue(
@@ -2638,4 +2731,440 @@ class AuthenticationTests(TestCase):
         )
         self.assertTrue(
             LogUpload.objects.filter(pk=other_upload.pk).exists()
+        )
+
+
+class AdminUserManagementTests(TestCase):
+
+    def setUp(self):
+        # 管理者ユーザーを作成
+        self.admin = User.objects.create_user(
+            username="admin",
+            password="TestPassword123!",
+            is_staff=True
+        )
+
+        # 一般ユーザーを作成
+        self.user = User.objects.create_user(
+            username="normaluser",
+            password="TestPassword123!"
+        )
+
+    def test_anonymous_user_is_redirected_from_admin_user_list(self):
+        # 未ログイン状態でユーザー一覧にアクセス
+        response = self.client.get(
+            reverse("admin_user_list")
+        )
+
+        # ログイン画面へリダイレクトされることを確認
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("login"), response.url)
+
+    def test_normal_user_cannot_access_admin_user_list(self):
+        # 一般ユーザーでログイン
+        self.client.force_login(self.user)
+
+        # 管理者専用一覧にアクセス
+        response = self.client.get(
+            reverse("admin_user_list")
+        )
+
+        # アクセス拒否されることを確認
+        self.assertEqual(response.status_code, 403)
+
+    def test_admin_user_can_access_admin_user_list(self):
+        # 管理者でログイン
+        self.client.force_login(self.admin)
+
+        # 管理者専用一覧にアクセス
+        response = self.client.get(
+            reverse("admin_user_list")
+        )
+
+        # 正常に表示されることを確認
+        self.assertEqual(response.status_code, 200)
+
+    def test_normal_user_cannot_delete_other_user(self):
+        # 一般ユーザーでログイン
+        self.client.force_login(self.user)
+
+        # 別ユーザーの削除を試みる
+        response = self.client.post(
+            reverse(
+                "admin_user_delete",
+                args=[self.admin.pk]
+            )
+        )
+
+        # アクセス拒否されることを確認
+        self.assertEqual(response.status_code, 403)
+
+        # 管理者が削除されていないことを確認
+        self.assertTrue(
+            User.objects.filter(pk=self.admin.pk).exists()
+        )
+
+    def test_admin_can_delete_other_user(self):
+        # 管理者でログイン
+        self.client.force_login(self.admin)
+
+        # 一般ユーザーを削除
+        response = self.client.post(
+            reverse(
+                "admin_user_delete",
+                args=[self.user.pk]
+            )
+        )
+
+        # ユーザー一覧へリダイレクトされることを確認
+        self.assertRedirects(
+            response,
+            reverse("admin_user_list")
+        )
+
+        # 一般ユーザーが削除されたことを確認
+        self.assertFalse(
+            User.objects.filter(pk=self.user.pk).exists()
+        )
+
+    def test_admin_can_delete_another_admin(self):
+        # もう1人の管理者を作成
+        another_admin = User.objects.create_user(
+            username="another_admin",
+            password="TestPassword123!",
+            is_staff=True
+        )
+
+        # 管理者Aでログイン
+        self.client.force_login(self.admin)
+
+        # 管理者Bを削除
+        response = self.client.post(
+            reverse(
+                "admin_user_delete",
+                args=[another_admin.pk]
+            )
+        )
+
+        # ユーザー一覧へリダイレクトされることを確認
+        self.assertRedirects(
+            response,
+            reverse("admin_user_list")
+        )
+
+        # 管理者Bが削除されたことを確認
+        self.assertFalse(
+            User.objects.filter(pk=another_admin.pk).exists()
+        )
+
+        # ログイン中の管理者Aが残っていることを確認
+        self.assertTrue(
+            User.objects.filter(pk=self.admin.pk).exists()
+        )
+
+    def test_admin_delete_preserves_user_data(self):
+        # 一般ユーザーのアップロード履歴を作成
+        upload = LogUpload.objects.create(
+            user=self.user,
+            file_hash="f" * 64,
+            file_name="admin_delete_test.log"
+        )
+
+        # 一般ユーザーのログを作成
+        log = Log.objects.create(
+            user=self.user,
+            upload=upload,
+            level="ERROR",
+            category="DATABASE",
+            message="Database connection failed"
+        )
+
+        # 管理者でログイン
+        self.client.force_login(self.admin)
+
+        # 一般ユーザーを削除
+        response = self.client.post(
+            reverse(
+                "admin_user_delete",
+                args=[self.user.pk]
+            )
+        )
+
+        # ユーザー一覧へリダイレクトされることを確認
+        self.assertRedirects(
+            response,
+            reverse("admin_user_list")
+        )
+
+        # 一般ユーザーが削除されたことを確認
+        self.assertFalse(
+            User.objects.filter(pk=self.user.pk).exists()
+        )
+
+        # ログが残っていることを確認
+        self.assertTrue(
+            Log.objects.filter(pk=log.pk).exists()
+        )
+
+        log.refresh_from_db()
+        self.assertIsNone(log.user_id)
+
+        # アップロード履歴が残っていることを確認
+        self.assertTrue(
+            LogUpload.objects.filter(pk=upload.pk).exists()
+        )
+
+        upload.refresh_from_db()
+        self.assertIsNone(upload.user_id)
+
+        # ログとアップロード履歴の関連も維持されていることを確認
+        self.assertEqual(log.upload_id, upload.pk)
+
+    def test_admin_cannot_delete_self(self):
+        # 管理者でログイン
+        self.client.force_login(self.admin)
+
+        # 自分自身の削除を試みる
+        response = self.client.post(
+            reverse(
+                "admin_user_delete",
+                args=[self.admin.pk]
+            )
+        )
+
+        # 403 Forbiddenになることを確認
+        self.assertEqual(response.status_code, 403)
+
+        # 管理者が残っていることを確認
+        self.assertTrue(
+            User.objects.filter(pk=self.admin.pk).exists()
+        )
+
+    def test_get_request_does_not_delete_user(self):
+        # 管理者でログイン
+        self.client.force_login(self.admin)
+
+        # GETで削除URLにアクセス
+        response = self.client.get(
+            reverse(
+                "admin_user_delete",
+                args=[self.user.pk]
+            )
+        )
+
+        # 確認画面が表示されることを確認
+        self.assertEqual(response.status_code, 200)
+
+        # ユーザーが削除されていないことを確認
+        self.assertTrue(
+            User.objects.filter(pk=self.user.pk).exists()
+        )
+
+    def test_anonymous_user_is_redirected_from_password_reset(self):
+        # 未ログイン状態でパスワード再設定画面にアクセス
+        response = self.client.get(
+            reverse(
+                "admin_user_set_password",
+                args=[self.user.pk]
+            )
+        )
+
+        # ログイン画面へリダイレクトされることを確認
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("login"), response.url)
+
+    def test_normal_user_cannot_reset_other_user_password(self):
+        # 一般ユーザーでログイン
+        self.client.force_login(self.user)
+
+        # 管理者のパスワード再設定を試みる
+        response = self.client.post(
+            reverse(
+                "admin_user_set_password",
+                args=[self.admin.pk]
+            ),
+            {
+                "new_password1": "NewSecurePassword456!",
+                "new_password2": "NewSecurePassword456!",
+            }
+        )
+
+        # アクセス拒否されることを確認
+        self.assertEqual(response.status_code, 403)
+
+        # 管理者のパスワードが変更されていないことを確認
+        self.admin.refresh_from_db()
+        self.assertTrue(
+            self.admin.check_password("TestPassword123!")
+        )
+
+    def test_admin_can_access_password_reset_page(self):
+        # 管理者でログイン
+        self.client.force_login(self.admin)
+
+        # 一般ユーザーのパスワード再設定画面にアクセス
+        response = self.client.get(
+            reverse(
+                "admin_user_set_password",
+                args=[self.user.pk]
+            )
+        )
+
+        # 正常に表示されることを確認
+        self.assertEqual(response.status_code, 200)
+
+        # 対象ユーザーが表示されることを確認
+        self.assertContains(response, "normaluser")
+
+    def test_admin_can_reset_other_user_password(self):
+        # 管理者でログイン
+        self.client.force_login(self.admin)
+
+        # 一般ユーザーのパスワードを再設定
+        response = self.client.post(
+            reverse(
+                "admin_user_set_password",
+                args=[self.user.pk]
+            ),
+            {
+                "new_password1": "NewSecurePassword456!",
+                "new_password2": "NewSecurePassword456!",
+            }
+        )
+
+        # ユーザー一覧へリダイレクトされることを確認
+        self.assertRedirects(
+            response,
+            reverse("admin_user_list")
+        )
+
+        # パスワードが変更されたことを確認
+        self.user.refresh_from_db()
+        self.assertTrue(
+            self.user.check_password("NewSecurePassword456!")
+        )
+
+    def test_user_can_login_with_admin_reset_password(self):
+        # 管理者でログイン
+        self.client.force_login(self.admin)
+
+        # 一般ユーザーのパスワードを再設定
+        self.client.post(
+            reverse(
+                "admin_user_set_password",
+                args=[self.user.pk]
+            ),
+            {
+                "new_password1": "NewSecurePassword456!",
+                "new_password2": "NewSecurePassword456!",
+            }
+        )
+
+        # 管理者のログイン状態を解除
+        self.client.logout()
+
+        # 新しいパスワードでログイン
+        login_success = self.client.login(
+            username="normaluser",
+            password="NewSecurePassword456!"
+        )
+
+        # ログイン成功を確認
+        self.assertTrue(login_success)
+
+    def test_admin_password_reset_fails_when_passwords_do_not_match(self):
+        # 管理者でログイン
+        self.client.force_login(self.admin)
+
+        # 異なるパスワードを入力
+        response = self.client.post(
+            reverse(
+                "admin_user_set_password",
+                args=[self.user.pk]
+            ),
+            {
+                "new_password1": "NewSecurePassword456!",
+                "new_password2": "DifferentPassword789!",
+            }
+        )
+
+        # 再設定画面にとどまることを確認
+        self.assertEqual(response.status_code, 200)
+
+        # パスワードが変更されていないことを確認
+        self.user.refresh_from_db()
+        self.assertTrue(
+            self.user.check_password("TestPassword123!")
+        )
+
+    def test_admin_can_view_all_users_logs(self):
+        # 他の一般ユーザーのログを作成
+        Log.objects.create(
+            user=self.user,
+            level="INFO",
+            message="Normal user's log"
+        )
+
+        # 管理者でログイン
+        self.client.force_login(self.admin)
+
+        # ログ一覧にアクセス
+        response = self.client.get(reverse("log_list"))
+
+        self.assertEqual(response.status_code, 200)
+
+        # 他のユーザーのログも表示されること
+        self.assertContains(
+            response,
+            "Normal user's log",
+            html=True
+        )
+
+    def test_admin_can_view_all_users_uploads(self):
+        # 一般ユーザーのアップロード履歴を作成
+        LogUpload.objects.create(
+            user=self.user,
+            file_hash="e" * 64,
+            file_name="normal_user_upload.log"
+        )
+
+        # 管理者でログイン
+        self.client.force_login(self.admin)
+
+        # アップロード履歴一覧にアクセス
+        response = self.client.get(
+            reverse("log_upload_list")
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        # 一般ユーザーの履歴も表示されること
+        self.assertContains(
+            response,
+            "normal_user_upload.log"
+        )
+
+    def test_admin_cannot_reset_own_password(self):
+        # 管理者でログイン
+        self.client.force_login(self.admin)
+
+        # 自分自身のパスワード再設定を試みる
+        response = self.client.post(
+            reverse(
+                "admin_user_set_password",
+                args=[self.admin.pk]
+            ),
+            {
+                "new_password1": "NewSecurePassword456!",
+                "new_password2": "NewSecurePassword456!",
+            }
+        )
+
+        # アクセス拒否されることを確認
+        self.assertEqual(response.status_code, 403)
+
+        # パスワードが変更されていないことを確認
+        self.admin.refresh_from_db()
+        self.assertTrue(
+            self.admin.check_password("TestPassword123!")
         )

@@ -1,0 +1,111 @@
+{% extends "logs/base.html" %}
+
+{% block title %}管理者ユーザー一覧{% endblock %}
+
+{% block content %}
+
+<div class="container-fluid">
+
+    <div class="mb-4">
+        <h1 class="h3 fw-bold mb-2">ユーザー管理</h1>
+        <p class="text-secondary mb-0">
+            登録されているユーザーの一覧を確認できます。
+        </p>
+    </div>
+
+    <div class="card">
+
+        <div class="card-header">
+            登録ユーザー一覧
+        </div>
+
+        <div class="card-body">
+
+            <div class="table-responsive">
+
+                <table class="table table-bordered table-hover">
+
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>ユーザー名</th>
+                            <th>メールアドレス</th>
+                            <th>登録日時</th>
+                            <th>管理者権限</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+
+                        {% for target_user in users %}
+
+                        <tr>
+                            <td>{{ target_user.id }}</td>
+
+                            <td>{{ target_user.username }}</td>
+
+                            <td>{{ target_user.email|default:"未登録" }}</td>
+
+                            <td>
+                                {{ target_user.date_joined|date:"Y-m-d H:i:s" }}
+                            </td>
+
+                            <td>
+                                {% if target_user.is_staff %}
+                                    <span class="badge bg-primary">管理者</span>
+                                {% else %}
+                                    <span class="badge bg-secondary">一般</span>
+                                {% endif %}
+                            </td>
+
+                            <td>
+                                {% if target_user.pk != user.pk %}
+
+                                    <a
+                                        href="{% url 'admin_user_set_password' target_user.pk %}"
+                                        class="btn btn-warning btn-sm"
+                                    >
+                                        パスワード再設定
+                                    </a>
+
+                                    <a
+                                        href="{% url 'admin_user_delete' target_user.pk %}"
+                                        class="btn btn-danger btn-sm"
+                                    >
+                                        削除
+                                    </a>
+
+                                {% else %}
+
+                                    <span class="text-secondary">
+                                        自分自身
+                                    </span>
+
+                                {% endif %}
+                            </td>
+                        </tr>
+
+                        {% empty %}
+
+                        <tr>
+                            <td colspan="6" class="text-center text-secondary">
+                                登録ユーザーがいません。
+                            </td>
+                        </tr>
+
+                        {% endfor %}
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+{% endblock %}

@@ -1,5 +1,6 @@
 
 from django import forms
+from django.contrib.auth.forms import SetPasswordForm
 from .models import Log
 from .services import decode_log_content
 import os
@@ -97,3 +98,22 @@ class LogEditForm(forms.ModelForm):
             )
 
         return message
+
+class AdminSetPasswordForm(SetPasswordForm):
+    """
+    管理者によるユーザーのパスワード再設定フォーム
+    """
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        self.fields["new_password1"].label = "新しいパスワード"
+        self.fields["new_password2"].label = "新しいパスワード（確認）"
+
+        self.fields["new_password1"].widget.attrs.update({
+            "class": "form-control",
+        })
+
+        self.fields["new_password2"].widget.attrs.update({
+            "class": "form-control",
+        })

@@ -1,8 +1,15 @@
 from django.contrib import admin
 from django.urls import path, include, reverse_lazy
 from django.contrib.auth import views as auth_views
+from logs import views
 
 urlpatterns = [
+    # 独自の管理者専用ユーザー管理
+    path("admin/users/", views.admin_user_list, name="admin_user_list"),
+    path("admin/users/<int:pk>/delete/", views.admin_user_delete, name="admin_user_delete"),
+    path("admin/users/<int:pk>/set-password/", views.admin_user_set_password, name="admin_user_set_password"),
+
+    # Django標準管理画面
     path('admin/', admin.site.urls),
 
     # ログイン・ログアウト

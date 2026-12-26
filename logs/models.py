@@ -21,7 +21,9 @@ class Log(models.Model):
     # ログの所有ユーザー
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
-        on_delete=models.CASCADE
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True
     )
 
     level = models.CharField(
@@ -62,7 +64,9 @@ class LogUpload(models.Model):
     # アップロードしたユーザー
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
-        on_delete=models.CASCADE
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True
     )
 
     file_hash = models.CharField(

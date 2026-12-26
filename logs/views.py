@@ -7,15 +7,16 @@ from datetime import date, timedelta
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth import logout
 from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.models import User
 from django.core.paginator import Paginator
 from django.db import transaction, IntegrityError
 from django.db.models import Count
 from django.db.models.functions import TruncDate, TruncHour
-from django.http import HttpResponse
+from django.http import HttpResponse, HttpResponseForbidden
 from django.shortcuts import render, redirect, get_object_or_404
 from django.utils import timezone
 
-from .forms import LogUploadForm, LogEditForm
+from .forms import LogUploadForm, LogEditForm, AdminSetPasswordForm
 from .models import Log, LogUpload
 from .services import (
     parse_log_content,
@@ -27,6 +28,33 @@ from .services import (
 
 logger = logging.getLogger(__name__)
 
+def get_visible_logs(user):
+    """
+    ユーザーの権限に応じて閲覧可能なログを取得する。
+
+    管理者：全ユーザーのログ
+    一般ユーザー：自分のログ
+    """
+
+    if user.is_staff:
+        return Log.objects.all()
+
+    return Log.objects.filter(user=user)
+
+
+def get_visible_uploads(user):
+    """
+    ユーザーの権限に応じて閲覧可能なアップロード履歴を取得する。
+
+    管理者：全ユーザーの履歴
+    一般ユーザー：自分の履歴
+    """
+
+    if user.is_staff:
+        return LogUpload.objects.all()
+
+    return LogUpload.objects.filter(user=user)
+
 
 @login_required
 def log_list(request):
@@ -36,7 +64,7 @@ def log_list(request):
     end_date = request.GET.get("end_date")
     category = request.GET.get("category", "")
 
-    all_logs = Log.objects.filter(user=request.user)
+    all_logs = get_visible_logs(request.user)
 
     total_count = all_logs.count()
     info_count = all_logs.filter(level="INFO").count()
@@ -135,10 +163,8 @@ def log_export_csv(request):
     end_date = request.GET.get("end_date")
     category = request.GET.get("category", "")
 
-    # ログを取得（ログインユーザー本人のログのみ）
-    logs = Log.objects.filter(
-        user=request.user
-    ).order_by("-created_at")
+    # 閲覧可能なログを取得
+    logs = get_visible_logs(request.user).order_by("-created_at")
 
     # ログレベルで絞り込み
     if level:
@@ -206,11 +232,8 @@ def log_export_csv(request):
 
 @login_required
 def log_error_list(request):
-    # ログインユーザー本人のERRORログだけを取得
-    logs = Log.objects.filter(
-        user=request.user,
-        level="ERROR"
-    ).order_by("-created_at")
+    # 閲覧可能なERRORログを取得
+    logs = get_visible_logs(request.user).filter(level="ERROR").order_by("-created_at")
 
     # キーワードを取得
     keyword = request.GET.get("q", "").strip()
@@ -289,9 +312,8 @@ def log_error_list(request):
 @login_required
 def log_detail(request, pk):
     log = get_object_or_404(
-        Log,
+        get_visible_logs(request.user),
         pk=pk,
-        user=request.user
     )
 
     return render(request, "logs/log_detail.html", {
@@ -301,9 +323,8 @@ def log_detail(request, pk):
 @login_required
 def log_delete(request, pk):
     log = get_object_or_404(
-        Log,
-        pk=pk,
-        user=request.user
+        get_visible_logs(request.user),
+        pk=pk
     )
 
     if request.method == "POST":
@@ -317,9 +338,8 @@ def log_delete(request, pk):
 @login_required
 def log_edit(request, pk):
     log = get_object_or_404(
-        Log,
-        pk=pk,
-        user=request.user
+        get_visible_logs(request.user),
+        pk=pk
     )
 
     if request.method == "POST":
@@ -489,9 +509,7 @@ def log_upload_list(request):
     keyword = request.GET.get("q", "")
 
     # アップロード履歴を取得
-    uploads = LogUpload.objects.filter(
-        user=request.user
-    ).order_by("-uploaded_at")
+    uploads = get_visible_uploads(request.user).order_by("-uploaded_at")
 
     # ファイル名で検索
     if keyword:
@@ -512,14 +530,13 @@ def log_upload_list(request):
 def log_upload_detail(request, pk):
     # アップロード履歴を取得
     upload = get_object_or_404(
-        LogUpload,
-        pk=pk,
-        user=request.user
+        get_visible_uploads(request.user),
+        pk=pk
     )
 
     # アップロード履歴に紐づくログを取得
-    logs = upload.logs.filter(
-        user=request.user
+    logs = get_visible_logs(request.user).filter(
+        upload=upload
     ).order_by("-created_at")
 
     # ログ件数を集計
@@ -641,6 +658,116 @@ def register(request):
     })
 
 @login_required
+def admin_user_list(request):
+    """
+    管理者専用のユーザー一覧
+    """
+
+    if not request.user.is_staff:
+        return HttpResponseForbidden(
+            "管理者権限が必要です。"
+        )
+
+    users = User.objects.all().order_by("id")
+
+    return render(
+        request,
+        "registration/admin_user_list.html",
+        {
+            "users": users,
+        }
+    )
+
+@login_required
+def admin_user_delete(request, pk):
+    """
+    管理者専用のユーザー削除
+    """
+
+    if not request.user.is_staff:
+        return HttpResponseForbidden(
+            "管理者権限が必要です。"
+        )
+
+    target_user = get_object_or_404(User, pk=pk)
+
+    # 自分自身は削除できない
+    if target_user.pk == request.user.pk:
+        return HttpResponseForbidden(
+            "自分自身のアカウントは削除できません。"
+        )
+
+    if request.method == "POST":
+
+        with transaction.atomic():
+
+            # 管理者一覧をロックして取得
+            staff_users = list(
+                User.objects.select_for_update().filter(is_staff=True)
+            )
+
+            # 最後の管理者は削除できない
+            if target_user.is_staff and len(staff_users) <= 1:
+                return HttpResponseForbidden(
+                    "最後の管理者は削除できません。"
+                )
+
+            target_user.delete()
+
+        return redirect("admin_user_list")
+
+    return render(
+        request,
+        "registration/admin_user_confirm_delete.html",
+        {
+            "target_user": target_user,
+        }
+    )
+
+
+@login_required
+def admin_user_set_password(request, pk):
+    """
+    管理者が他のユーザーのパスワードを再設定する
+    """
+
+    if not request.user.is_staff:
+        return HttpResponseForbidden(
+            "管理者権限が必要です。"
+        )
+
+    target_user = get_object_or_404(User, pk=pk)
+
+    # 自分自身のパスワードはこの画面から変更できない
+    if target_user.pk == request.user.pk:
+        return HttpResponseForbidden(
+            "自分自身のパスワードはこの画面から変更できません。"
+        )
+
+    if request.method == "POST":
+        form = AdminSetPasswordForm(
+            target_user,
+            request.POST,
+        )
+
+        if form.is_valid():
+            form.save()
+            return redirect("admin_user_list")
+
+    else:
+        form = AdminSetPasswordForm(target_user)
+
+    return render(
+        request,
+        "registration/admin_user_set_password.html",
+        {
+            "form": form,
+            "target_user": target_user,
+        }
+    )
+
+
+@login_required
 def account_delete(request):
     """
     ログイン中のユーザー自身のアカウントを削除する
@@ -659,14 +786,30 @@ def account_delete(request):
                 }
             )
 
-        # ログイン中のユーザーを取得
         user = request.user
 
-        # ログアウト
-        logout(request)
+        with transaction.atomic():
 
-        # ユーザー削除
-        user.delete()
+            # 管理者一覧をロックして取得
+            staff_users = list(
+                User.objects.select_for_update().filter(is_staff=True)
+            )
+
+            # 最後の管理者は削除できない
+            if user.is_staff and len(staff_users) <= 1:
+                return render(
+                    request,
+                    "registration/account_delete.html",
+                    {
+                        "error": "最後の管理者は削除できません。別の管理者を作成してから削除してください。",
+                    }
+                )
+
+            # ログアウト
+            logout(request)
+
+            # ユーザー削除
+            user.delete()
 
         return redirect("login")
 
